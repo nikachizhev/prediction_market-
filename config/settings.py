@@ -62,6 +62,14 @@ DATABASES = {
         "PASSWORD": os.environ.get("POSTGRES_PASSWORD", "local-development-password"),
         "HOST": os.environ.get("POSTGRES_HOST", "127.0.0.1"),
         "PORT": os.environ.get("POSTGRES_PORT", "5432"),
+        "OPTIONS":{
+            'sslmode': 'disable',
+            'gssencmode': 'disable',
+            'hostaddr': '127.0.0.1',
+        },
+        "CONN_MAX_AGE": 0,          # Не держать соединение открытым вечно
+        "CONN_HEALTH_CHECKS": True, # Проверять соединение перед каждым запросом
+    
     }
 }
 
@@ -174,13 +182,13 @@ ASSIST_DAILY_LIMIT = 20         # helper requests per user per Moscow day
 ASSIST_TIMEOUT = 10             # seconds; no answer by then -> the wizard goes on without the helper
 AB_BASE_RATE = 0.25
 GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "9255536062:AAFrHWsi8_YsB5LgaOBj0pUp4Sb_r-6uwEg")
 MODERATION_BOT_TOKEN = os.environ.get("MODERATION_BOT_TOKEN", "")
 MODERATION_ADMIN_IDS = tuple(x.strip() for x in os.environ.get("MODERATION_ADMIN_IDS", "").split(",") if x.strip())
-TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
+TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "Test_prediction_555bot").lstrip("@")
 TELEGRAM_APP_NAME = os.environ.get("TELEGRAM_APP_NAME", "app")  # short name of the Mini App in BotFather
 TELEGRAM_INIT_DATA_MAX_AGE = 24 * 3600
-SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+SITE_URL = os.environ.get("SITE_URL", "https://poor-donkeys-fail.loca.lt").rstrip("/")
 # Production runs behind a TLS-terminating reverse proxy (Caddy, see deploy/).
 CSRF_TRUSTED_ORIGINS = [SITE_URL] if SITE_URL.startswith("https://") else []
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
@@ -197,7 +205,7 @@ DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", EMAIL_HOST_USER or "no
 MEDIA_URL = "/media/"
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
 MINIAPP_DIST = Path(os.environ.get("MINIAPP_DIST", BASE_DIR / "miniapp" / "dist"))
-PREMODERATION_ENABLED = os.environ.get("PREMODERATION_ENABLED", "1") == "1"
+PREMODERATION_ENABLED = os.environ.get("PREMODERATION_ENABLED", "0") == "0"
 PREMODERATION_MODEL = os.environ.get("PREMODERATION_MODEL", LLM_MODEL)
 PREMODERATION_API_KEY = os.environ.get("PREMODERATION_API_KEY", LLM_API_KEY)
 PREMODERATION_URL = os.environ.get("PREMODERATION_URL", LLM_BASE_URL)

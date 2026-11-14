@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -225,6 +225,9 @@ def markets(request):
         return create_market(request)
     trader = request.trader
     now = timezone.now()
+    scope = request.GET.get("scope", "feed")
+    if scope == "chats":
+        return chat_feed(request, trader, now)
     from ..recommendations import exclude_dismissed, recommended, reason
     qs = exclude_dismissed(feed_markets(trader), trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
     category = request.GET.get("category", "")
@@ -298,6 +301,30 @@ def _same_key(stored, sent) -> bool:
     except (ValueError, TypeError, AttributeError):
         return False
 
+def chat_feed(request, trader, now):
+    """Markets of every closed chat the trader is in."""
+    qs = (visible_questions(trader)
+          .filter(kind=Question.Kind.LMSR, parent__isnull=True, hidden_at__isnull=True, group__kind="chat")
+          .select_related("group")
+          .annotate(finished=Case(When(status__in=[Question.Status.OPEN, Question.Status.CLOSED], then=Value(0)),
+                                  default=Value(1), output_field=IntegerField()))
+          .order_by("finished", F("resolved_at").desc(nulls_last=True), "-created_at", "-id"))
+    category = request.GET.get("category", "")
+    if category:
+        qs = qs.filter(category=category)
+    query = request.GET.get("q", "").strip()
+    if query:
+        qs = qs.filter(title__icontains=query)
+    try:
+        page = max(1, int(request.GET.get("page", 1)))
+    except ValueError:
+        page = 1
+    total = qs.count()
+    items = list(qs[(page - 1) * PAGE: page * PAGE])
+    starred = s.starred_ids(trader)
+    sides = s.my_sides(trader, [q.pk for q in items])
+    return {"items": [s.card(q, starred=starred, now=now, my_side=sides.get(q.pk), trader=trader) for q in items],
+            "next_page": page + 1 if page * PAGE < total else None, "total": total}
 
 def create_market(request):
     data = body(request)

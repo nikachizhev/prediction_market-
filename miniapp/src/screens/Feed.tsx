@@ -5,7 +5,7 @@ import { api, ApiError, type Category, type ChatSpace, type MarketCard, type Mar
 import { cascadeDelay } from '../chartMotion';
 import { readFeedFilters, updateFeedFilter } from '../feedFilters';
 import { BalancePill } from '../components/BalancePill';
-import { ChatTag } from '../components/ChatTag';
+import { ChatTag, LockIcon } from '../components/ChatTag';
 import { NotificationBell } from '../components/NotificationBell';
 import { MarketCardView } from '../components/MarketCardView';
 import { CardSkeleton } from '../components/Skeleton';
@@ -212,11 +212,15 @@ export function FeedScreen() {
       </header>
 
       {chats.length > 0 && (
-        <nav aria-label="Мои чаты" className="feed-chats">
-          <span className="sub feed-chats-label">Мои чаты</span>
-          {chats.map((c) => (
-            <ChatTag key={c.code} chat={c} className="is-on-bg" />
-          ))}
+       <nav aria-label="Разделы лент" className="feed-chats">
+          <Link to="/" className="chat-tag is-on-bg is-active" aria-current="page">
+            <span className="chat-tag-title">Общее</span>
+          </Link>
+          <Link to="/my-chats" className="chat-tag is-on-bg">
+            <LockIcon size={14} />
+            <span className="chat-tag-title">Мои рынки</span>
+          </Link>
+          {chats.map((c) => <ChatTag key={c.code} chat={c} className="is-on-bg" />)}
         </nav>
       )}
 
