@@ -20,7 +20,7 @@ from .identity import get_trader
 from .services import MarketError
 from .question_forms import ResultForm
 from .access import visible_questions
-
+from django.db.models import Case, Count, F, IntegerField, Q, Value, When
 
 def _trader(request: HttpRequest) -> Trader | None:
     return get_trader(request)

@@ -11,6 +11,7 @@ import { Onboarding } from './screens/Onboarding';
 import { Placeholder } from './screens/Placeholder';
 import { useSession } from './session';
 import { tg } from './telegram';
+import { MyChatsFeed } from './screens/MyChatsFeed';
 import {
   ChallengeScreen,
   CreateScreen,
@@ -26,8 +27,7 @@ import {
   ChatScreen,
 } from './screens/screens';
 
-const TAB_PATHS = new Set(['/', '/mine', '/create', '/rating', '/profile']);
-
+const TAB_PATHS = new Set(['/', '/my-chats', '/mine', '/create', '/rating', '/profile']);
 /** Shows Telegram's system back button on nested screens; the tab bar on top-level ones. */
 function Layout() {
   const location = useLocation();
@@ -147,6 +147,7 @@ export const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { path: '/', element: <FeedScreen /> },
+        { path: '/my-chats', element: <MyChatsFeed /> }, // <-- ДОБАВИЛИ
         { path: '/mine', element: <MineScreen /> },
         { path: '/create', element: <CreateScreen /> },
         { path: '/rating', element: <RatingScreen /> },
