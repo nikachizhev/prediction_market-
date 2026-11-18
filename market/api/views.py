@@ -587,6 +587,7 @@ def profile(request):
     joined = trader.created_at or (trader.user.date_joined if trader.user_id else None)
     return {
         "me": s.me(trader), "stats": trader_stats(trader),
+        "badges": s.badges(trader),
         "joined_at": s.iso(joined),
         "invited": referral["invited"],
         "referral": {**referral, "earned": s.money(referral["earned"]), "reward": s.money(referral["reward"])},
