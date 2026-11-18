@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import logging
 import math
+import re
+import time as clock
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
@@ -47,6 +49,12 @@ MUTE_KINDS = ("moves", "closing")
 MUTE_PREFIX = "mute:"
 MUTE_LABEL = "🔕 Не присылать про этот рынок"
 MUTED_LINE = "Больше не пишу про этот рынок"
+
+# One message to everyone (spec E12.6, T51): a bot-only kind, no profile switch, not in `Me.notify`; the quiet
+# mode mutes it, quiet hours and the daily cap apply. `notify_prefs["broadcast"] = False` — opted out for good.
+BROADCAST_KIND = "broadcast"
+# Broadcast sending per flush call, in seconds at BROADCAST_RATE; the worker calls flush once a minute.
+BROADCAST_FLUSH_SECONDS = 40
 
 # Filters of the «Уведомления» screen. Everything else (creator events, outcome asks, groups) is «Мои рынки».
 LEASE = timedelta(minutes=5)
@@ -189,8 +197,22 @@ def _claim(message: BotMessage, now: datetime) -> bool:
     return bool(claimed)
 
 
+def _pace(last: float | None) -> float:
+    """At most BROADCAST_RATE sends a second (spec E12.6): sleeps off the rest of the interval since `last`."""
+    if last is not None:
+        wait = last + 1 / settings.BROADCAST_RATE - clock.monotonic()
+        if wait > 0:
+            clock.sleep(wait)
+    return clock.monotonic()
+
+
 def flush(now: datetime | None = None) -> dict:
-    """Send due queued bot messages. Telegram errors are retried on later ticks, never raised."""
+    """Send due queued bot messages. Telegram errors are retried on later ticks, never raised.
+
+    A 403 (the bot is blocked, the account is deleted) fails the message at once, without retries.
+    Sends are paced to BROADCAST_RATE a second; broadcast messages take at most BROADCAST_FLUSH_SECONDS of
+    sending per call, the rest waits for the next worker tick, so one call stays shorter than the tick.
+    """
     now = now or timezone.now()
     done = {"sent": 0, "skipped": 0, "failed": 0, "postponed": 0}
     due = BotMessage.objects.filter(status=BotMessage.Status.QUEUED, send_after__lte=now)
@@ -198,7 +220,11 @@ def flush(now: datetime | None = None) -> dict:
     if wake is not None:
         done["postponed"] = due.update(send_after=wake)
         return done
+    broadcast_budget = settings.BROADCAST_RATE * BROADCAST_FLUSH_SECONDS
+    last_send = None
     for message in due.select_related("trader", "question").order_by("send_after", "id"):
+        if message.kind == BROADCAST_KIND and broadcast_budget <= 0:
+            continue
         if not _claim(message, now):
             continue
         trader = message.trader
@@ -213,23 +239,43 @@ def flush(now: datetime | None = None) -> dict:
             _finish(message, BotMessage.Status.SKIPPED)
             done["skipped"] += 1
             continue
+        if message.kind == BROADCAST_KIND:
+            broadcast_budget -= 1
+        last_send = _pace(last_send)
         try:
             telegram.send(trader.telegram_chat_id, message.text, **(message.payload or {}))
-        except Exception:  # noqa: BLE001 - Telegram may be down; retried next tick
-            from .worker_metrics import record_telegram_failure
-            record_telegram_failure('notifications')
-            log.warning("bot message %s to trader %s failed", message.pk, trader.pk, exc_info=True)
+        except telegram.TelegramError as exc:
+            if exc.status != 403:
+                _retry_later(message, now, done)
+                continue
+            # Blocked or deleted: Telegram will say the same next time, so no retries.
+            log.info("bot message %s: trader %s is unreachable (403)", message.pk, trader.pk)
             message.attempts += 1
-            if message.attempts >= MAX_ATTEMPTS:
-                _finish(message, BotMessage.Status.FAILED)
-                done["failed"] += 1
-            else:
-                message.send_after = now + timedelta(minutes=message.attempts)
-                message.save(update_fields=["attempts", "send_after"])
+            _finish(message, BotMessage.Status.FAILED)
+            done["failed"] += 1
+            continue
+        except Exception:  # noqa: BLE001 - Telegram may be down; retried next tick
+            _retry_later(message, now, done)
             continue
         _finish(message, BotMessage.Status.SENT, now)
         done["sent"] += 1
+        if message.kind == BROADCAST_KIND:
+            _broadcast_sent(message)
     return done
+
+
+def _retry_later(message: BotMessage, now: datetime, done: dict) -> None:
+    """A failed send: retried with a growing delay, failed after MAX_ATTEMPTS."""
+    from .worker_metrics import record_telegram_failure
+    record_telegram_failure('notifications')
+    log.warning("bot message %s to trader %s failed", message.pk, message.trader_id, exc_info=True)
+    message.attempts += 1
+    if message.attempts >= MAX_ATTEMPTS:
+        _finish(message, BotMessage.Status.FAILED)
+        done["failed"] += 1
+    else:
+        message.send_after = now + timedelta(minutes=message.attempts)
+        message.save(update_fields=["attempts", "send_after"])
 
 
 # --- detectors run by the worker ---------------------------------------------------------------
@@ -471,3 +517,128 @@ def handle_callback(callback: dict) -> None:
     except telegram.TelegramError:
         # The level is already changed; an old message Telegram will not edit any more is harmless.
         log.warning("mute: message %s not edited", message.get("message_id"))
+
+
+# --- one message to everyone (spec E12.6, T51) ------------------------------------------------
+
+# Latin letters, digits and hyphens; a trailing `-m<id>` would read as the market in `bc_<name>-m<id>`.
+BROADCAST_NAME = re.compile(r"^[A-Za-z0-9-]{1,32}$")
+BROADCAST_KEY = "broadcast:{name}:{trader}"
+# `--only` previews never take the real message's key, so the real run still reaches the tester.
+BROADCAST_PREVIEW_KEY = "broadcast-preview:{name}:{trader}:{stamp}"
+BROADCAST_PREFIX = "bcast:"
+BROADCAST_OFF = f"{BROADCAST_PREFIX}off"
+BROADCAST_OFF_LABEL = "Не присылать"
+BROADCAST_OFF_DONE = "Хорошо, больше таких сообщений не пришлю."
+BROADCAST_OPEN_MARKET = "Открыть рынок"
+BROADCAST_OPEN_FEED = "Открыть ленту"
+
+
+def valid_broadcast_name(name: str) -> bool:
+    return bool(BROADCAST_NAME.match(name)) and not re.search(r"-m\d+$", name)
+
+
+def broadcast_market(pk: int, now: datetime | None = None) -> Question | None:
+    """An open market of the public feed (no group, top-level, not hidden) that the button may lead to."""
+    from .access import visible_questions
+    now = now or timezone.now()
+    return (visible_questions(None).filter(pk=pk, kind=Question.Kind.LMSR, parent__isnull=True, hidden_at__isnull=True,
+                                           status=Question.Status.OPEN)
+            .filter(Q(deadline__isnull=True) | Q(deadline__gt=now)).first())
+
+
+def broadcast_link(name: str, question: Question | None = None) -> str:
+    param = f"bc_{name}" + (f"-m{question.pk}" if question is not None else "")
+    return f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}/{settings.TELEGRAM_APP_NAME}?startapp={param}"
+
+
+def broadcast_payload(name: str, question: Question | None = None) -> dict:
+    """Two buttons under the text: open (the market or the feed, labelled for analytics) and «Не присылать»."""
+    label = BROADCAST_OPEN_MARKET if question is not None else BROADCAST_OPEN_FEED
+    return {"reply_markup": {"inline_keyboard": [
+        [{"text": label, "url": broadcast_link(name, question)}],
+        [{"text": BROADCAST_OFF_LABEL, "callback_data": BROADCAST_OFF}],
+    ]}}
+
+
+def broadcast_recipients() -> list[Trader]:
+    """Everyone with the bot except who opted out of broadcasts or turned the quiet mode on."""
+    traders = Trader.objects.filter(telegram_chat_id__isnull=False).order_by("pk")
+    return [trader for trader in traders if bot_allowed(trader, BROADCAST_KIND)]
+
+
+def broadcast_keys(traders: list[Trader], name: str, *, preview: bool = False,
+                   now: datetime | None = None) -> dict[int, str]:
+    if preview:
+        stamp = int((now or timezone.now()).timestamp())
+        return {t.pk: BROADCAST_PREVIEW_KEY.format(name=name, trader=t.pk, stamp=stamp) for t in traders}
+    return {t.pk: BROADCAST_KEY.format(name=name, trader=t.pk) for t in traders}
+
+
+def broadcast_pending(traders: list[Trader], name: str) -> list[Trader]:
+    """Who has no message of this broadcast yet: a repeated name writes to nobody twice."""
+    keys = broadcast_keys(traders, name)
+    taken = set(BotMessage.objects.filter(key__in=keys.values()).values_list("key", flat=True))
+    return [t for t in traders if keys[t.pk] not in taken]
+
+
+def queue_broadcast(traders: list[Trader], name: str, text: str, payload: dict, *, preview: bool = False,
+                    now: datetime | None = None) -> int:
+    """Bot messages of the `broadcast` kind, no inbox notice; returns how many were queued now."""
+    now = now or timezone.now()
+    if not preview:
+        traders = broadcast_pending(traders, name)
+    keys = broadcast_keys(traders, name, preview=preview, now=now)
+    rows = [BotMessage(trader=t, kind=BROADCAST_KIND, key=keys[t.pk], text=text, payload=payload, send_after=now)
+            for t in traders]
+    BotMessage.objects.bulk_create(rows, batch_size=500, ignore_conflicts=True)
+    return len(rows)
+
+
+def _broadcast_sent(message: BotMessage) -> None:
+    prefix, _, rest = message.key.partition(":")
+    if prefix == "broadcast":  # previews are not counted
+        from .events import BROADCAST_SENT, log_event
+        log_event(message.trader, BROADCAST_SENT, {"name": rest.rpartition(":")[0]})
+
+
+def owns_broadcast(data: str) -> bool:
+    return data.startswith(BROADCAST_PREFIX)
+
+
+def handle_broadcast_callback(callback: dict) -> None:
+    """«Не присылать»: no more broadcasts for this person, ever; the button goes away from the message."""
+    from django.db import transaction
+    from .events import BROADCAST_OPTOUT, log_event
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    user_id = (callback.get("from") or {}).get("id")
+    if user_id is None or chat.get("type") != "private" or chat.get("id") != user_id:
+        _answer(callback, NOT_YOURS)
+        return
+    if (callback.get("data") or "") != BROADCAST_OFF:
+        _answer(callback, STALE_BUTTON)
+        return
+    with transaction.atomic():
+        trader = Trader.objects.select_for_update().filter(telegram_chat_id=user_id).first()
+        changed = trader is not None and kind_enabled(trader, BROADCAST_KIND)
+        if changed:
+            trader.notify_prefs = {**(trader.notify_prefs or {}), BROADCAST_KIND: False}
+            trader.save(update_fields=["notify_prefs"])
+    if trader is None:
+        _answer(callback, STALE_BUTTON)
+        return
+    if changed:
+        log_event(trader, BROADCAST_OPTOUT, {})
+    _answer(callback, BROADCAST_OFF_DONE)
+    rows = []
+    for row in (message.get("reply_markup") or {}).get("inline_keyboard") or []:
+        kept = [b for b in row if not str(b.get("callback_data") or "").startswith(BROADCAST_PREFIX)]
+        if kept:
+            rows.append(kept)
+    try:
+        telegram.api("editMessageReplyMarkup", chat_id=user_id, message_id=message.get("message_id"),
+                     reply_markup={"inline_keyboard": rows})
+    except telegram.TelegramError:
+        # The opt-out is saved; an old message Telegram will not edit any more is harmless.
+        log.warning("broadcast: message %s not edited", message.get("message_id"))

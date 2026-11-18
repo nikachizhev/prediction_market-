@@ -146,6 +146,26 @@ ssh root@<ip> bash /opt/prediction_market/app/deploy/update.sh
 
 Логи: `journalctl -u pm-web -u pm-bot -u pm-worker -f`.
 
+### Рассылка по базе
+
+Одно сообщение всем, у кого есть бот (спека E12.6). Запускать **только по явной просьбе** владельца проекта, с заранее утверждённым текстом, после проверки фаз 3d и 3e в настоящем Telegram (T33) и когда в ленте не меньше 10 открытых рынков.
+
+Сообщения встают в очередь бота и уходят с воркером (`pm-worker`): тихие часы 23:00–09:00 и лимит 5 сообщений в день соблюдаются, тихий режим и кнопка «Не присылать» исключают человека. Не больше 20 сообщений в секунду; кто заблокировал бота, второй раз не получит. Имя рассылки — латиница, цифры и дефис; повтор с тем же именем никому не пишет дважды, новое имя — новая рассылка. `--market <id>` ведёт кнопку в открытый рынок общей ленты, без него — в ленту.
+
+На сервере (в Windows локально — `.\.venv\Scripts\python.exe manage.py broadcast ...`):
+
+```bash
+cd /opt/prediction_market/app
+# 1. Пробный запуск: только печатает, скольким уйдёт
+sudo -u pm /opt/prediction_market/venv/bin/python manage.py broadcast --name back-1 --text-file /tmp/back-1.txt --market 42 --dry-run
+# 2. Себе, чтобы посмотреть текст и кнопки в Telegram (придёт с ближайшим проходом воркера)
+sudo -u pm /opt/prediction_market/venv/bin/python manage.py broadcast --name back-1 --text-file /tmp/back-1.txt --market 42 --only <ваш Telegram ID>
+# 3. Настоящая рассылка
+sudo -u pm /opt/prediction_market/venv/bin/python manage.py broadcast --name back-1 --text-file /tmp/back-1.txt --market 42
+```
+
+Сколько отправлено, отказалось и вернулось — события `broadcast_queued`, `broadcast_sent`, `broadcast_optout`, `broadcast_open`.
+
 ## Дашборд в Metabase
 
 Дашборд для команды (спека, E7) — [Metabase](https://www.metabase.com) в Docker. Он читает только схему `analytics`: представления без имён, псевдонимов, username, Telegram ID и фото. Схему создаёт миграция (только в PostgreSQL), роль `metabase_ro` может читать её и больше ничего.

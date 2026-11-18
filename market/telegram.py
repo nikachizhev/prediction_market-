@@ -14,7 +14,10 @@ from .telegram_transport import session
 
 
 class TelegramError(Exception):
-    pass
+    def __init__(self, message: str = "", status: int | None = None):
+        super().__init__(message)
+        # Telegram's error_code (HTTP status) when it answered; None if it could not be reached.
+        self.status = status
 
 
 def api(method, *, http_timeout=40, **data):
@@ -28,7 +31,7 @@ def api(method, *, http_timeout=40, **data):
         )
         result = response.json()
         if not response.ok or not result.get("ok"):
-            raise TelegramError("Telegram отклонил запрос.")
+            raise TelegramError("Telegram отклонил запрос.", status=result.get("error_code") or response.status_code)
         return result["result"]
     except (requests.RequestException, ValueError):
         raise TelegramError("Не удалось связаться с Telegram.") from None
@@ -50,7 +53,7 @@ def upload(method, files, **data):
         )
         result = response.json()
         if not response.ok or not result.get("ok"):
-            raise TelegramError("Telegram отклонил запрос.")
+            raise TelegramError("Telegram отклонил запрос.", status=result.get("error_code") or response.status_code)
         return result["result"]
     except (requests.RequestException, ValueError):
         raise TelegramError("Не удалось связаться с Telegram.") from None
@@ -128,6 +131,8 @@ def handle_update(update):
             bot_draft.handle_callback(callback)
         elif bot_notifications.owns(data):
             bot_notifications.handle_callback(callback)
+        elif bot_notifications.owns_broadcast(data):
+            bot_notifications.handle_broadcast_callback(callback)
         elif bot_chats.owns(data):
             bot_chats.handle_callback(callback)
         elif chat_disputes.owns(data):
