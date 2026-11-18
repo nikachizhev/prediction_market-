@@ -275,8 +275,13 @@ def handle_update(update: dict):
         else:
             show_home(sender_id)
         return
-    _answer(callback)
     data = callback.get('data', '')
+    if data.startswith('fd:'):
+        # Feed drafts (spec E9.6) answer the button themselves, with an alert when nothing was done.
+        from .feed_drafts import handle_callback as handle_feed_draft
+        handle_feed_draft(sender_id, callback)
+        return
+    _answer(callback)
     panel_id = message.get('message_id')
     if data.startswith('pc:'):
         from .publication_bot import handle_callback
@@ -389,5 +394,6 @@ def flush_notifications(limit=10) -> int:
             ModerationDelivery.objects.filter(pk=delivery.pk, attempts=delivery.attempts).update(sent_at=timezone.now())
             sent += 1
     from .disputes_bot import flush_notifications as flush_disputes
+    from .feed_drafts import deliver as deliver_feed_drafts
     from .publication_bot import flush_notifications as flush_publications
-    return sent + flush_disputes(limit=limit) + flush_publications(limit=limit)
+    return sent + flush_disputes(limit=limit) + flush_publications(limit=limit) + deliver_feed_drafts(limit=limit)

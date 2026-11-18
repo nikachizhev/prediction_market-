@@ -1,0 +1,410 @@
+"""Feed drafts (spec E9.6, T57). The model and both Telegram bots are always mocked."""
+import json
+from datetime import datetime, timedelta
+from decimal import Decimal
+from io import StringIO
+from unittest.mock import MagicMock, patch
+from zoneinfo import ZoneInfo
+
+import pytest
+import requests
+from django.core.management import call_command
+from django.utils import timezone
+
+from market import feed_drafts as fd, moderation_bot as bot, services
+from market.events import FEED_DRAFT_CREATED, FEED_DRAFT_OFFERED, FEED_DRAFT_SKIPPED
+from market.models import Event, LedgerEntry, MarketDraft, Question, Trader
+from market.tests.test_moderation_bot import callback
+
+pytestmark = pytest.mark.django_db
+
+MSK = ZoneInfo("Europe/Moscow")
+NOW = datetime(2026, 11, 20, 10, 0, tzinfo=MSK)
+URL = "https://liga.example/match/1"
+TITLES = [
+    ("Выйдет ли обновление 2.0 для Cyberpunk до 30 ноября?", "games"),
+    ("Победит ли Спартак ЦСКА в матче 29 ноября?", "sport"),
+    ("Покажет ли Apple новый iPad на презентации 26 ноября?", "tech"),
+    ("Опубликует ли МГУ расписание зимней сессии до 28 ноября?", "study"),
+    ("Наберёт ли трейлер Marvel 50 млн просмотров за сутки?", "fun"),
+    ("Превысит ли онлайн Dota 2 в Steam миллион игроков 1 декабря?", "games"),
+]
+
+
+def url(i: int) -> str:
+    return f"https://news{i}.example/page"
+
+
+def item(i: int = 0, **changes) -> dict:
+    title, category = TITLES[i]
+    base = {"question": title, "category": category, "source": url(i),
+            "rules": "ДА — если событие случится по данным источника.\nНЕТ — если не случится.",
+            "closes_at": "2026-11-25T23:59", "resolves_at": "2026-11-27T23:59"}
+    base.update(changes)
+    return base
+
+
+def message(items, cited=None, content=None) -> dict:
+    cited = [url(i) for i in range(len(TITLES))] if cited is None else cited
+    return {"content": content if content is not None else json.dumps({"markets": items}, ensure_ascii=False),
+            "annotations": [{"type": "url_citation", "url_citation": {"url": u, "title": "t"}} for u in cited]}
+
+
+def http(msg):
+    response = MagicMock()
+    response.json.return_value = {"choices": [{"message": msg}]}
+    return patch("market.feed_drafts.requests.post", return_value=response)
+
+
+@pytest.fixture(autouse=True)
+def config(settings):
+    settings.FEED_DRAFTS_ENABLED = True
+    settings.AI_RESOLVE_API_KEY = "k"
+    settings.AI_RESOLVE_MODEL = "m"
+    settings.AI_RESOLVE_URL = "https://llm.example/api/v1"
+    settings.MODERATION_BOT_TOKEN = "555:MODERATION-TEST"
+    settings.TELEGRAM_BOT_TOKEN = "111:PUBLIC-TEST"
+    settings.MODERATION_ADMIN_IDS = ("123", "456")
+    fd._retry.clear()
+    with patch("django.utils.timezone.now", return_value=NOW):
+        yield
+
+
+@pytest.fixture(autouse=True)
+def no_public_bot():
+    with patch("market.bot_resolution.announce_created", return_value=False) as announce:
+        yield announce
+
+
+def run(msg, now=NOW):
+    with http(msg) as post:
+        count = fd.tick(now)
+    return count, post
+
+
+def drafts():
+    return list(MarketDraft.objects.filter(feed=True).order_by("pk"))
+
+
+def last_run() -> Event:
+    return Event.objects.filter(name=fd.RUN_EVENT).latest("pk")
+
+
+# --- the daily request --------------------------------------------------------------------------
+
+def test_a_good_answer_gives_at_most_five_drafts():
+    count, post = run(message([item(i) for i in range(6)]))
+    assert count == 5
+    rows = drafts()
+    assert [d.title for d in rows] == [t for t, _ in TITLES[:5]]
+    first = rows[0]
+    assert first.feed and first.trader is None and first.group is None and first.assisted
+    assert first.category == "games" and first.source_url == url(0) and first.ai_source == "news0.example"
+    assert first.closes_at == datetime(2026, 11, 25, 23, 59, tzinfo=MSK)
+    assert first.expires_at == NOW + timedelta(hours=48) and first.shown_cost == 100
+    assert first.offered == {} and first.question is None
+    assert Event.objects.filter(name=FEED_DRAFT_OFFERED).count() == 5
+    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}}
+    assert post.call_count == 1
+
+
+def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
+    creator = Trader.objects.create(name="Секретный Иван", pseudonym="Ваня", balance=Decimal(1000),
+                                    telegram_chat_id=987654321)
+    services.create_market(creator, title="Сдаст ли поток матанализ без пересдач?", criteria="ДА — если все сдадут",
+                           category="study", closes_at=NOW + timedelta(days=3), resolves_at=NOW + timedelta(days=4))
+    _, post = run(message([item(0)]))
+    body = post.call_args.kwargs["json"]
+    sent = json.dumps(body, ensure_ascii=False)
+    assert "Сдаст ли поток матанализ без пересдач?" in sent
+    assert "Секретный" not in sent and "Ваня" not in sent and "987654321" not in sent and "1000" not in sent
+    assert body["model"] == "m" and body["tools"][0]["type"] == "openrouter:web_search"
+    assert "reasoning" not in body
+    system = body["messages"][0]["content"]
+    assert "Сегодня 2026-11-20" in system and "Запрещено" in system and '"games" (Игры)' in system
+    assert post.call_args.args[0] == "https://llm.example/api/v1/chat/completions"
+
+
+@pytest.mark.parametrize("bad", [
+    item(0, extra="лишнее"),
+    {k: v for k, v in item(0).items() if k != "rules"},
+    item(0, question="Коротко?"),
+    item(0, rules="ДА и всё"),
+    item(0, question=123),
+    item(0, category="politics"),
+    item(0, category="новости"),
+    item(0, closes_at="2026-11-20T10:30"),                                 # less than an hour
+    item(0, closes_at="2026-11-19T10:00"),                                 # past
+    item(0, resolves_at="2026-11-24T23:59"),                               # before the end of trading
+    item(0, closes_at="2026-12-04T10:00", resolves_at="2026-12-05T00:00"),  # past the 14-day horizon
+    item(0, closes_at="25.11.2026"),
+    item(0, source="https://made-up.example/"),                            # not from the search results
+    item(0, source="http://news0.example/page"),
+    item(0, source=None),
+    item(0, question="Умрёт ли известный актёр до конца года?"),
+    item(0, question="Победит ли Трамп на праймериз в Айове?"),
+    item(0, question="Объявят ли о свадьбе блогер и певица до декабря?"),
+    item(0, rules="ДА — если начнётся война.\nНЕТ — если нет."),
+])
+def test_a_bad_proposal_is_dropped_and_the_good_one_kept(bad):
+    count, _ = run(message([bad, item(1)]))
+    assert count == 1
+    assert [d.title for d in drafts()] == [TITLES[1][0]]
+
+
+def test_the_last_day_of_the_horizon_is_fine():
+    count, _ = run(message([item(0, closes_at="2026-12-04T10:00", resolves_at="2026-12-04T23:59")]))
+    assert count == 1
+
+
+@pytest.mark.parametrize("msg", [
+    message([], content="не JSON"),
+    message([], content=json.dumps([item(0)])),
+    message([], content=json.dumps({"markets": [item(0)], "note": "x"})),
+    message([], content=json.dumps({"markets": "много"})),
+    {"content": None},
+])
+def test_a_broken_answer_gives_nothing(msg):
+    count, _ = run(msg)
+    assert count == 0 and drafts() == []
+    assert last_run().props["result"] == "error"
+
+
+def test_a_fenced_answer_is_read():
+    count, _ = run(message([], content="```json\n" + json.dumps({"markets": [item(0)]}) + "\n```"))
+    assert count == 1
+
+
+def test_similar_to_an_open_market_or_to_each_other_is_dropped():
+    creator = Trader.objects.create(name="A", pseudonym="A", balance=Decimal(1000))
+    services.create_market(creator, title="Выйдет ли обновление 2.0 для Cyberpunk в ноябре?", criteria="ДА — если выйдет",
+                           category="games", closes_at=NOW + timedelta(days=3), resolves_at=NOW + timedelta(days=4))
+    twin = item(2, question="Покажет ли Apple новый iPad на презентации?", source=url(3))
+    count, _ = run(message([item(0), item(2), twin, item(1)]))
+    assert count == 2
+    assert [d.title for d in drafts()] == [TITLES[2][0], TITLES[1][0]]
+    assert last_run().props["dropped"] == {"similar": 2}
+
+
+def test_a_live_draft_is_not_offered_again():
+    run(message([item(0)]))
+    count, _ = run(message([item(0), item(1)]), now=NOW + timedelta(days=1))
+    assert count == 1
+
+
+@pytest.mark.parametrize("setting,value", [("FEED_DRAFTS_ENABLED", False), ("AI_RESOLVE_API_KEY", ""),
+                                           ("AI_RESOLVE_MODEL", "")])
+def test_off_or_no_key_means_no_request(settings, setting, value):
+    setattr(settings, setting, value)
+    count, post = run(message([item(0)]))
+    assert count == 0 and not post.called and not Event.objects.filter(name=fd.RUN_EVENT).exists()
+
+
+def test_no_request_before_the_hour():
+    count, post = run(message([item(0)]), now=NOW.replace(hour=8, minute=59))
+    assert count == 0 and not post.called
+
+
+def test_one_request_a_day_even_after_a_failure():
+    with patch("market.feed_drafts.requests.post", side_effect=requests.Timeout("secret")) as post:
+        assert fd.tick(NOW) == 0
+        assert fd.tick(NOW + timedelta(hours=1)) == 0
+    assert post.call_count == 1
+    assert last_run().props == {"result": "error", "reason": "Timeout"}
+    _, post = run(message([item(0)]), now=NOW + timedelta(hours=2))
+    assert not post.called
+    tomorrow = NOW + timedelta(days=1)
+    with patch("django.utils.timezone.now", return_value=tomorrow):
+        count, post = run(message([item(0)]), now=tomorrow)
+    assert count == 1 and post.call_count == 1
+
+
+def test_run_premoderation_survives_a_failing_step():
+    with patch("market.feed_drafts.tick", side_effect=RuntimeError("boom")):
+        out = StringIO()
+        call_command("run_premoderation", "--once", stdout=out)
+    assert "feed drafts: error" in out.getvalue()
+
+
+def test_run_premoderation_makes_the_drafts():
+    with http(message([item(0)])):
+        call_command("run_premoderation", "--once", stdout=StringIO())
+    assert len(drafts()) == 1
+
+
+# --- the moderation bot -------------------------------------------------------------------------
+
+class FakeTelegram:
+    def __init__(self):
+        self.calls = []
+        self.next_id = 100
+
+    def __call__(self, method, **data):
+        self.calls.append((method, data))
+        if method == "sendMessage":
+            self.next_id += 1
+            return {"message_id": self.next_id}
+        return {}
+
+    def of(self, method):
+        return [data for m, data in self.calls if m == method]
+
+
+@pytest.fixture
+def telegram():
+    fake = FakeTelegram()
+    with patch.object(bot, "api", side_effect=fake):
+        yield fake
+
+
+@pytest.fixture
+def anya():
+    return Trader.objects.create(name="Аня", pseudonym="Аня", balance=Decimal(1000), telegram_chat_id=123)
+
+
+@pytest.fixture
+def boris():
+    return Trader.objects.create(name="Борис", pseudonym="Борис", balance=Decimal(1000), telegram_chat_id=456)
+
+
+@pytest.fixture
+def draft(telegram):
+    run(message([item(0)]))
+    fd.deliver()
+    return MarketDraft.objects.get(feed=True)
+
+
+def press(action, draft, user=123):
+    bot.handle_update(callback(f"fd:{action}:{draft.code}", user))
+
+
+def alerts(telegram):
+    return [data.get("text", "") for data in telegram.of("answerCallbackQuery")]
+
+
+def test_every_moderator_gets_a_preview_once(telegram, draft):
+    sent = telegram.of("sendMessage")
+    assert sorted(d["chat_id"] for d in sent) == [123, 456]
+    text = sent[0]["text"]
+    for part in (TITLES[0][0], "Как определяем результат:", "Приём прогнозов — до 25.11 23:59 МСК",
+                 "Итог — 27.11 23:59 МСК", "Категория: Игры", f"Источник: news0.example — {url(0)}",
+                 "Итог проверит ИИ."):
+        assert part in text
+    buttons = sent[0]["reply_markup"]["inline_keyboard"][0]
+    assert [b["text"] for b in buttons] == ["Создать за 100", "Пропустить"]
+    assert [b["callback_data"] for b in buttons] == [f"fd:create:{draft.code}", f"fd:skip:{draft.code}"]
+    assert draft.offered == {"123": 101, "456": 102}
+    assert fd.deliver() == 0 and len(telegram.of("sendMessage")) == 2
+
+
+def test_a_failed_delivery_is_retried_later(telegram):
+    run(message([item(0)]))
+    with patch.object(bot, "api", side_effect=bot.ModerationTelegramError("x")):
+        assert fd.deliver() == 0
+    assert fd.deliver() == 0          # backing off
+    fd._retry.clear()
+    assert fd.deliver() == 2
+
+
+def test_create_makes_one_market_for_the_pressers_coins(telegram, draft, anya, boris, no_public_bot):
+    press("create", draft, 123)
+    draft.refresh_from_db()
+    market = draft.question
+    assert market is not None and market.creator == anya and draft.trader == anya
+    assert market.ai_check and market.ai_source == "news0.example" and market.group is None
+    assert market.title == TITLES[0][0] and market.category == "games"
+    anya.refresh_from_db()
+    assert anya.balance == Decimal(900)
+    assert Event.objects.filter(name=FEED_DRAFT_CREATED, trader=anya,
+                                props={"draft": draft.pk, "market": market.pk}).exists()
+    edits = telegram.of("editMessageText")
+    assert sorted((e["chat_id"], e["message_id"]) for e in edits) == [(123, 101), (456, 102)]
+    assert all(e["text"].startswith("✅ Создан:") and "Аня" in e["text"] and e["reply_markup"]["inline_keyboard"] == []
+               for e in edits)
+    no_public_bot.assert_called_once()
+
+    # A repeat and the second moderator: no second market, no second charge.
+    press("create", draft, 123)
+    press("create", draft, 456)
+    assert Question.objects.filter(creator__in=[anya, boris]).count() == 1
+    anya.refresh_from_db()
+    boris.refresh_from_db()
+    assert anya.balance == Decimal(900) and boris.balance == Decimal(1000)
+    assert LedgerEntry.objects.filter(kind=LedgerEntry.Kind.CREATION).count() == 1
+    assert sum("Рынок уже создан: Аня" in text for text in alerts(telegram)) == 2
+    assert Event.objects.filter(name=FEED_DRAFT_CREATED).count() == 1
+
+
+def test_create_goes_through_the_check_before_publication(settings, telegram, draft, anya, no_public_bot):
+    settings.PREMODERATION_ENABLED = True
+    press("create", draft, 123)
+    draft.refresh_from_db()
+    assert draft.question.publication_state == "pending"
+    assert not no_public_bot.called
+    assert "после проверки" in alerts(telegram)[-1]
+
+
+def test_without_an_account_nothing_happens(telegram, draft):
+    press("create", draft, 456)
+    draft.refresh_from_db()
+    assert draft.question is None and Question.objects.count() == 0
+    assert "нет аккаунта" in alerts(telegram)[-1]
+
+
+def test_without_coins_nothing_is_charged(telegram, draft, anya):
+    Trader.objects.filter(pk=anya.pk).update(balance=Decimal(50))
+    press("create", draft, 123)
+    draft.refresh_from_db()
+    anya.refresh_from_db()
+    assert draft.question is None and anya.balance == Decimal(50) and Question.objects.count() == 0
+    assert "не хватает" in alerts(telegram)[-1]
+    assert not telegram.of("editMessageText")
+
+
+def test_over_the_daily_limit_nothing_is_charged(telegram, draft, anya):
+    for n in range(3):
+        services.create_market(anya, title=f"Свой рынок номер {n} про погоду?", criteria="ДА — если так",
+                               category="fun", closes_at=NOW + timedelta(days=2), resolves_at=NOW + timedelta(days=3))
+    press("create", draft, 123)
+    draft.refresh_from_db()
+    anya.refresh_from_db()
+    assert draft.question is None and anya.balance == Decimal(700)
+    assert "Не больше 3" in alerts(telegram)[-1]
+
+
+def test_an_expired_draft_is_not_created(telegram, draft, anya):
+    later = NOW + timedelta(hours=49)
+    with patch("django.utils.timezone.now", return_value=later):
+        press("create", draft, 123)
+    draft.refresh_from_db()
+    anya.refresh_from_db()
+    assert draft.question is None and anya.balance == Decimal(1000)
+    assert alerts(telegram)[-1] == fd.ALERT_EXPIRED
+    assert all(e["text"].startswith("Устарел:") for e in telegram.of("editMessageText"))
+
+
+def test_skip_updates_every_preview(telegram, draft, anya, boris):
+    press("skip", draft, 456)
+    draft.refresh_from_db()
+    assert draft.skipped_at == NOW and draft.skipped_by == boris
+    assert Event.objects.filter(name=FEED_DRAFT_SKIPPED, trader=boris, props={"draft": draft.pk}).exists()
+    edits = telegram.of("editMessageText")
+    assert len(edits) == 2 and all(e["text"] == f"Пропущен: «{draft.title}»\nРешение: Борис." for e in edits)
+    press("create", draft, 123)
+    draft.refresh_from_db()
+    anya.refresh_from_db()
+    assert draft.question is None and anya.balance == Decimal(1000)
+    assert "уже пропущен: Борис" in alerts(telegram)[-1]
+    assert fd.deliver() == 0
+
+
+def test_only_moderators_and_only_feed_drafts(telegram, draft, anya):
+    Trader.objects.create(name="Чужой", pseudonym="Чужой", balance=Decimal(1000), telegram_chat_id=999)
+    press("create", draft, 999)
+    draft.refresh_from_db()
+    assert draft.question is None
+    bot.handle_update(callback("fd:create:nope", 123))
+    assert alerts(telegram)[-1] == fd.ALERT_NOT_FOUND
+    MarketDraft.objects.filter(pk=draft.pk).update(feed=False)
+    press("create", draft, 123)
+    assert alerts(telegram)[-1] == fd.ALERT_NOT_FOUND and Question.objects.count() == 0
