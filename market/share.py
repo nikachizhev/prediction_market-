@@ -12,6 +12,7 @@ from __future__ import annotations
 import logging
 import hashlib
 import re
+from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -206,3 +207,110 @@ def handle_inline_query(inline_query: dict) -> None:
                      is_personal=True, cache_time=INLINE_CACHE_SECONDS, button=create_challenge_button(user_id, query))
     except telegram.TelegramError:
         log.warning("answerInlineQuery failed")
+
+
+# --- «Карточка-хвастовство» (spec E12.5) ----------------------------------------------------------------
+
+# What a forecast earned or lost on a market: purchases with fees, sale proceeds, payouts and refunds.
+# Disputes, bonds and creator fees are not the forecast's result.
+BRAG_KINDS = ("buy", "sell", "payout", "refund")
+BRAG_CHANCE_LIMIT = 50  # from this chance on, the card says only «Угадал»
+
+
+def _family(question: Question) -> list[Question]:
+    root = question.parent or question
+    return [root, *root.submarkets.all().order_by("id")]
+
+
+def net_result(trader: Trader, question: Question) -> Decimal:
+    """Net result of the trader's forecast on the whole market (all options), from the ledger."""
+    from django.db.models import Sum
+    from .models import LedgerEntry
+    ids = [q.pk for q in _family(question)]
+    total = (LedgerEntry.objects.filter(trader=trader, question_id__in=ids, kind__in=BRAG_KINDS)
+             .aggregate(total=Sum("amount"))["total"])
+    return total or Decimal(0)
+
+
+def win_chance(trader: Trader, question: Question) -> float | None:
+    """Average price of the winning side's shares the trader held until the outcome; None if none were held.
+
+    Average-cost method: a sale takes shares off at the average price of what is held, so it leaves the
+    average unchanged; selling everything starts the count anew. Prices are without the fee.
+    """
+    from .models import Trade
+    held_total = basis_total = Decimal(0)
+    for q in _family(question):
+        if q.status != Question.Status.RESOLVED or q.outcome not in ("yes", "no"):
+            continue
+        held = basis = Decimal(0)
+        for trade in Trade.objects.filter(trader=trader, question=q, side=q.outcome).order_by("created_at", "id"):
+            if trade.shares > 0:
+                held += trade.shares
+                basis += trade.cost - trade.fee
+            elif held > 0:
+                sold = min(-trade.shares, held)
+                basis -= basis * sold / held
+                held -= sold
+            if held <= 0:
+                held = basis = Decimal(0)
+        held_total += held
+        basis_total += basis
+    if held_total <= 0:
+        return None
+    return float(basis_total / held_total)
+
+
+def can_brag(trader: Trader, question: Question) -> bool:
+    """Finished with an outcome (not cancelled), not a closed chat's market, and the trader came out ahead."""
+    if question.parent_id or question.status != Question.Status.RESOLVED or question.hidden_at:
+        return False
+    if question.group_id and question.group.kind == "chat":
+        return False
+    return net_result(trader, question) > 0
+
+
+def brag_headline(net: Decimal, chance: float | None) -> str:
+    from .bot_notifications import coins, plural
+    value = Decimal(net).quantize(Decimal("0.01"))
+    whole = value == value.to_integral_value()
+    word = plural(int(value), "монета", "монеты", "монет") if whole else "монеты"
+    amount = f"+{coins(value)} {word}"
+    percent = None if chance is None else max(1, round(chance * 100))
+    if percent is None or percent >= BRAG_CHANCE_LIMIT:
+        return f"Угадал: {amount}"
+    return f"Угадал с шансом {percent}%, {amount}"
+
+
+def brag_text(trader: Trader, question: Question) -> str:
+    """«Угадал с шансом 12%, +340 монет» and the question: the card's text and the t.me/share fallback's."""
+    root = question.parent or question
+    return f"{brag_headline(net_result(trader, root), win_chance(trader, root))}\n{root.title}"
+
+
+def brag_link(trader: Trader, question: Question) -> str:
+    """The sharer's referral link to the market: `ref_<code>-b<id>`."""
+    target_id = question.parent_id or question.pk
+    base = f"https://t.me/{settings.TELEGRAM_BOT_USERNAME}/{settings.TELEGRAM_APP_NAME}?startapp="
+    if trader.referral_code:
+        return f"{base}ref_{trader.referral_code}-b{target_id}"
+    return f"{base}m{target_id}"
+
+
+def brag_result(trader: Trader, question: Question, text: str) -> dict:
+    root = question.parent or question
+    headline = text.split("\n", 1)[0]
+    return {"type": "article", "id": f"b{root.pk}", "title": headline[:100], "description": root.title[:100],
+            "input_message_content": {"message_text": text},
+            "reply_markup": {"inline_keyboard": [[{"text": "Открыть в приложении", "url": brag_link(trader, root)}]]}}
+
+
+def prepare_brag(trader: Trader, question: Question, text: str) -> str:
+    """Prepared inline message with the brag card for WebApp.shareMessage; raises TelegramError."""
+    if not trader.telegram_chat_id:
+        raise telegram.TelegramError("Нет Telegram-аккаунта.")
+    prepared = telegram.api(
+        "savePreparedInlineMessage", user_id=trader.telegram_chat_id, result=brag_result(trader, question, text),
+        allow_user_chats=True, allow_bot_chats=False, allow_group_chats=True, allow_channel_chats=True,
+    )
+    return str(prepared["id"])
