@@ -1,12 +1,13 @@
 // Market card from docs/mockups/Market.dc.html: open / waiting / review / finished states.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError, type HistoryPeriod, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
+import { api, ApiError, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
 import { lineYAt } from '../chartMotion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { BottomSheet } from '../components/BottomSheet';
 import { ChatTag } from '../components/ChatTag';
 import { LiveLine } from '../components/LiveLine';
+import { MarketCardView } from '../components/MarketCardView';
 import { useSell } from '../components/SellSheet';
 import { Skeleton } from '../components/Skeleton';
 import { ProbabilityOrb } from '../components/ProbabilityOrb';
@@ -46,7 +47,7 @@ import {
   untilResult,
   type HistoryPoint,
 } from '../market';
-import { shareMarket } from '../links';
+import { shareBrag, shareMarket } from '../links';
 import { useSession } from '../session';
 import { isTelegram, tg } from '../telegram';
 import { applyProbability, sideLabel, splitPercents } from '../trade';
@@ -66,6 +67,8 @@ export function MarketScreen() {
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [categoryLabel, setCategoryLabel] = useState('');
+  const [categoryLabels, setCategoryLabels] = useState<Map<string, string>>(() => new Map());
+  const [bragging, setBragging] = useState(false);
   const [period, setPeriod] = useState<HistoryPeriod>('w');
   const [history, setHistory] = useState<{ period: HistoryPeriod; points: HistoryPoint[] } | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
@@ -130,7 +133,11 @@ export function MarketScreen() {
     let cancelled = false;
     api
       .categories()
-      .then((list) => !cancelled && setCategoryLabel(list.find((c) => c.slug === category)?.label ?? ''))
+      .then((list) => {
+        if (cancelled) return;
+        setCategoryLabel(list.find((c) => c.slug === category)?.label ?? '');
+        setCategoryLabels(new Map(list.map((c) => [c.slug, c.label])));
+      })
       .catch(() => {});
     return () => {
       cancelled = true;
@@ -273,6 +280,43 @@ export function MarketScreen() {
     if (!m || !me) return;
     void shareMarket(m, me.referral_link);
   }, [me]);
+
+  // «Карточка-хвастовство» (T49): only my own tap shows my side to others.
+  const brag = useCallback(() => {
+    const m = marketRef.current;
+    if (!m || !me || bragging) return;
+    setBragging(true);
+    shareBrag(m, me.referral_link)
+      .catch((err: unknown) => {
+        if (err instanceof ApiError) setMarket((prev) => (prev ? { ...prev, can_brag: false } : prev));
+        toast(err instanceof ApiError ? err.message : 'Не получилось. Попробуйте ещё раз.', 'error');
+      })
+      .finally(() => setBragging(false));
+  }, [me, bragging, toast]);
+
+  // «Сейчас открыто»: a forecast on one of those markets updates its card in place.
+  const openTrade = useTradeSheet({
+    onCommit: (result) => setMarket((prev) => (prev ? withOpenCard(prev, result.market) : prev)),
+  });
+  const starOpen = useCallback(
+    (card: MarketCard) => {
+      const starred = !card.starred;
+      tg.HapticFeedback.selection();
+      const flip = (value: boolean) =>
+        setMarket((prev) =>
+          prev && prev.open_now
+            ? { ...prev, open_now: prev.open_now.map((c) => (c.id === card.id ? { ...c, starred: value } : c)) }
+            : prev,
+        );
+      flip(starred);
+      api.star(card.id, starred).catch((err: unknown) => {
+        flip(!starred);
+        toast(err instanceof ApiError ? err.message : 'Не получилось. Попробуйте ещё раз.', 'error');
+      });
+    },
+    [toast],
+  );
+  const tradeOpen = useCallback((card: MarketCard, side: Side) => void openTrade.open(card, side), [openTrade.open]);
 
   const openDispute = useCallback(() => {
     if (!marketRef.current) return;
@@ -450,6 +494,15 @@ export function MarketScreen() {
 
         {view.phase === 'resolved' && <ResolvedSection market={m} />}
 
+        {view.phase === 'resolved' && m.can_brag && (
+          <section className="card mk-section" aria-label="Поделиться выигрышем">
+            <button type="button" className="button-primary button-block" onClick={brag} disabled={!me || bragging}>
+              Поделиться
+            </button>
+            <p className="mk-text sub small">Твой выигрыш увидят только те, кому отправишь</p>
+          </section>
+        )}
+
         {view.phase === 'annulled' && (
           <section className="card mk-section" aria-label="Итог">
             <span className="sub small">Итог</span>
@@ -570,6 +623,28 @@ export function MarketScreen() {
           </section>
         )}
 
+        {m.open_now && (view.phase === 'resolved' || view.phase === 'annulled') && (
+          <>
+            <h2 className="mk-section-title">Сейчас открыто</h2>
+            {m.open_now.length > 0 ? (
+              m.open_now.map((card) => (
+                <MarketCardView
+                  key={card.id}
+                  market={card}
+                  categoryLabel={categoryLabels.get(card.category) ?? ''}
+                  pending={openTrade.pendingId === card.id}
+                  onTrade={tradeOpen}
+                  onStar={starOpen}
+                />
+              ))
+            ) : (
+              <button type="button" className="button-secondary button-block" onClick={() => navigate('/create')}>
+                Создать свой рынок
+              </button>
+            )}
+          </>
+        )}
+
         <section className="card mk-section" aria-label="Как определяем результат">
           <h2 className="mk-section-title">Как определяем результат</h2>
           <p className="mk-text sub">{m.criteria}</p>
@@ -613,6 +688,7 @@ export function MarketScreen() {
       ) : null}
 
       {trade.sheet}
+      {openTrade.sheet}
       {sell.sheet}
       <BottomSheet open={bellOpen} onClose={() => setBellOpen(false)} label="Уведомления о рынке">
         <div className="mk-confirm">
@@ -818,6 +894,30 @@ function ReviewSection({
       )}
     </section>
   );
+}
+
+/** A forecast made from «Сейчас открыто»: the card (or its option) takes the fresh price and my side. */
+function withOpenCard(market: MarketDetail, fresh: MarketDetail): MarketDetail {
+  if (!market.open_now) return market;
+  const update = <T extends MarketCard | SubmarketCard>(card: T): T => ({
+    ...card,
+    prob: fresh.prob,
+    change_24h: fresh.change_24h,
+    spark: fresh.spark,
+    participants: fresh.participants,
+    volume: fresh.volume,
+    my_side: fresh.my_side,
+  });
+  return {
+    ...market,
+    open_now: market.open_now.map((card) => {
+      if (card.id === fresh.id) return update(card);
+      if (card.submarkets?.some((s) => s.id === fresh.id)) {
+        return { ...card, submarkets: card.submarkets.map((s) => (s.id === fresh.id ? update(s) : s)) };
+      }
+      return card;
+    }),
+  };
 }
 
 function ResolvedSection({ market }: { market: MarketDetail }) {
