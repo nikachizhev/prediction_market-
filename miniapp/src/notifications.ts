@@ -50,6 +50,8 @@ export function noticeIcon(n: Pick<Notice, 'kind' | 'group' | 'action'>): Notice
       return 'people';
     case 'creator':
       return 'move';
+    case 'badges':
+      return 'win';
     default:
       return n.group === 'pay' ? 'coin' : n.group === 'mine' ? 'task' : 'move';
   }
@@ -90,14 +92,21 @@ export const NOTIFY_OPTIONS: { key: NotifyKind; label: string; hint: string }[] 
   { key: 'closing', label: 'Скоро конец приёма прогнозов', hint: 'За сутки до закрытия рынка, где ты участвуешь' },
   { key: 'referral', label: 'Награды за друзей', hint: 'Друг сделал 5 прогнозов — монеты вам обоим' },
   { key: 'creator', label: 'Мои рынки', hint: 'Споры и решения модератора по твоим рынкам' },
+  { key: 'badges', label: 'Новые значки', hint: 'Когда ты получаешь значок' },
 ];
+
+/** Switches the server knows: an older one sends no `badges` key, and its switch is not shown. */
+export function notifyOptions(notify: Partial<NotifySettings> | null | undefined): typeof NOTIFY_OPTIONS {
+  return NOTIFY_OPTIONS.filter((o) => typeof notify?.[o.key] === 'boolean');
+}
 
 export const NOTIFY_NOTE = 'Не больше 5 сообщений в день, ночью (23:00–09:00 МСК) бот молчит.';
 
-/** «4 из 5». */
+/** «4 из 5»; out of the switches the server knows. */
 export function notifyCountLabel(notify: Partial<NotifySettings> | null | undefined): string {
-  const on = NOTIFY_OPTIONS.filter((o) => notify?.[o.key]).length;
-  return `${on} из ${NOTIFY_OPTIONS.length}`;
+  const known = notify ? notifyOptions(notify) : NOTIFY_OPTIONS.filter((o) => o.key !== 'badges');
+  const on = known.filter((o) => notify?.[o.key]).length;
+  return `${on} из ${known.length}`;
 }
 
 export function toggleNotify(notify: NotifySettings, key: NotifyKind): NotifySettings {

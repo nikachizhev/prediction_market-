@@ -93,6 +93,28 @@
   border-top: 1px solid var(--line);
 }
 
+.rating-row.has-link {
+  position: relative;
+}
+
+/* The name is the link; it covers the whole row so the row is one tap target. */
+.rating-link {
+  color: inherit;
+  text-decoration: none;
+}
+
+.rating-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.rating-week {
+  margin: -4px 0 0;
+  font-size: 12px;
+  text-align: right;
+}
+
 .rating-row:first-child {
   border-top-color: transparent;
 }
