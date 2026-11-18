@@ -4,8 +4,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
 import { lineYAt } from '../chartMotion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
+import { Avatar } from '../components/Avatar';
 import { BottomSheet } from '../components/BottomSheet';
 import { ChatTag } from '../components/ChatTag';
+import { FrameCaption } from '../components/FrameCaption';
 import { LiveLine } from '../components/LiveLine';
 import { MarketCardView } from '../components/MarketCardView';
 import { useSell } from '../components/SellSheet';
@@ -26,7 +28,6 @@ import {
   chartY,
   datesLine,
   heldSides,
-  initials,
   NOTIFY_LEVELS,
   notifyLevelLabel,
   outcomeLabel,
@@ -460,15 +461,11 @@ export function MarketScreen() {
         <h1 className="mk-title">{m.title}</h1>
 
         <div className="mk-author">
-          {m.author.photo_url ? (
-            <img className="mk-avatar" src={m.author.photo_url} alt="" />
-          ) : (
-            <span className="mk-avatar" aria-hidden="true">
-              {initials(m.author.display_name)}
-            </span>
-          )}
+          {/* Last week's top-3 ring (spec E12.3). */}
+          <Avatar name={m.author.display_name} photo={m.author.photo_url} size={32} frame={m.author.frame} />
           <div className="mk-author-text">
             <span className="mk-author-name">{m.author.display_name}</span>
+            <FrameCaption frame={m.author.frame} />
             <span className="sub small">{authorLine(m.author)}</span>
           </div>
         </div>
