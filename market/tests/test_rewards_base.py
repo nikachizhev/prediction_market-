@@ -69,7 +69,7 @@ def test_reward_parameters_live_in_settings():
     table = settings.DAILY_BONUS_STREAK
     assert table == (20, 25, 30, 35, 40, 45, 50) and settings.DAILY_BONUS == table[0]
     assert list(table) == sorted(table)
-    assert settings.HONOR_TOP == 3 and settings.HONOR_MIN_RESOLVED == 3
+    assert settings.HONOR_TOP == 3 and settings.HONOR_MIN_RESOLVED == 1  # 10.11.2026: 1 at the start
     assert settings.BADGE_PROPHET_STREAK == settings.BADGE_OPTIMIST_STREAK == 5
     assert Decimal(settings.BADGE_AGAINST_PROB) == Decimal("0.20") and settings.BADGE_AGAINST_MIN_TRADE == 10
     assert settings.BADGE_JUDGE_MARKETS == settings.BADGE_LEADER_PARTICIPANTS == 10
