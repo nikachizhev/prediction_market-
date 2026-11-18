@@ -170,6 +170,11 @@ def session(request):
         granted.append({"kind": "insurance", "amount": s.money(insurance.amount)})
     from ..events import log_event
     log_event(trader, "app_open", {"start_param": request.telegram.start_param, "new": request.trader_created})
+    from ..miniapp_auth import broadcast_from_start_param
+    opened = broadcast_from_start_param(request.telegram.start_param)
+    if opened:
+        from ..events import BROADCAST_OPEN
+        log_event(trader, BROADCAST_OPEN, {"name": opened[0], "market": opened[1]})
     trader.refresh_from_db()
     return {"me": s.me(trader), "new_account": request.trader_created, "granted": granted}
 
