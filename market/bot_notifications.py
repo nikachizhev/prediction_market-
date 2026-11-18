@@ -364,6 +364,27 @@ def referral_granted(friend_id: int, referrer_id: int) -> None:
             f"тебе и {referrer.display_name} по +{reward} монет за приглашение.")
 
 
+# --- «Доска почёта» (spec E12.3, T47); text outside the spec and the mockups --------------------
+
+HONOR_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+HONOR_FRAMES = {1: "золотая", 2: "серебряная", 3: "бронзовая"}
+
+
+def honor_place(top, now: datetime | None = None):
+    """Tell one of last week's top-3 about the place: kind `honor`, no switch, muted by the quiet mode.
+
+    Queued at once; the outbox holds it until the quiet hours end (09:00 Moscow).
+    """
+    from .bot_resolution import app_button
+    title = f"{HONOR_MEDALS.get(top.place, '')} Ты на доске почёта!".strip()
+    text = (f"{top.place}-е место за прошлую неделю: +{coins(top.profit)} монет прибыли. "
+            f"До воскресенья у твоего имени {HONOR_FRAMES.get(top.place, '')} рамка — "
+            f"в рейтинге и на карточках твоих рынков.")
+    return enqueue(top.trader, "honor", f"honor:{top.week_start.isoformat()}:{top.trader_id}", title, text,
+                   payload={"reply_markup": {"inline_keyboard": [[app_button("Открыть рейтинг", "rating")]]}},
+                   now=now)
+
+
 # --- 🔕 under a market notice (spec E6.3, phase 3d) ---------------------------------------------
 
 STALE_BUTTON = "Кнопка устарела."

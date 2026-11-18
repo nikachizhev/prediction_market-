@@ -86,7 +86,7 @@ def test_rating_rows_have_predictions_and_my_place(anya, boris):
     boris_row = rows[trader(1002).display_name]
     assert boris_row["rank"] == 1 and boris_row["predictions"] == 3 and boris_row["accuracy"] == 1.0
     assert set(boris_row) == {"rank", "value", "predictions", "accuracy", "profit", "display_name", "photo_url",
-                              "is_me"}
+                              "is_me", "frame"}
     assert rating["me"]["rank"] == 2 and rating["me"]["predictions"] == 0 and rating["me"]["accuracy"] is None
     assert rating["min_resolved"] == 20
 
