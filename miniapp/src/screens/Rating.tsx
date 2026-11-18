@@ -1,11 +1,14 @@
 // Rating screen from docs/mockups/Rating.dc.html.
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, ApiError, type RatingResponse, type RatingRow } from '../api';
 import { Avatar } from '../components/Avatar';
+import { HonorBoard } from '../components/HonorBoard';
 import { Skeleton } from '../components/Skeleton';
 import { formatSigned, plural, pluralize } from '../format';
 import { shareInvite } from '../invite';
 import { formatRatingValue, hasOthers, medalOf, type RatingBy, type RatingPeriod, type RatingScope } from '../rating';
+import { frameLabel, weekEndsLabel } from '../rewards';
 import { useSession } from '../session';
 import { tg } from '../telegram';
 import './rating.css';
@@ -74,6 +77,7 @@ export function RatingScreen() {
   };
 
   const friendsEmpty = state === 'ready' && scope === 'friends' && data !== null && !hasOthers(data);
+  const weekEnds = state === 'ready' && data && period === 'week' ? weekEndsLabel(data.week_ends_in_days) : null;
   const invite = () => me && shareInvite(me.referral_link, 'rating');
 
   return (
@@ -122,6 +126,7 @@ export function RatingScreen() {
             ))}
           </div>
         </div>
+        {weekEnds && <p className="sub rating-week">{weekEnds}</p>}
       </header>
 
       <div className="rating-body">
@@ -146,6 +151,8 @@ export function RatingScreen() {
           </div>
         )}
 
+        {state === 'ready' && data && scope === 'all' && <HonorBoard honor={data.honor} />}
+
         {friendsEmpty && (
           <div className="card rating-empty">
             <p>Здесь будут друзья: те, кого ты пригласишь, и тот, кто пригласил тебя.</p>
@@ -165,12 +172,26 @@ export function RatingScreen() {
           <ol aria-label="Таблица лидеров" className="rating-list">
             {data.items.map((item) => {
               const medal = medalOf(item.rank);
+              const name = item.is_me ? 'Ты' : item.display_name;
+              const frame = frameLabel(item.frame);
+              // A newer server sends the trader id: the whole row opens their profile.
+              const link = !item.is_me && typeof item.id === 'number' ? `/trader/${item.id}` : null;
               return (
-                <li key={`${item.rank}-${item.display_name}`} className={`rating-row ${item.is_me ? 'is-me' : ''}`}>
+                <li
+                  key={`${item.rank}-${item.display_name}`}
+                  className={`rating-row ${item.is_me ? 'is-me' : ''} ${link ? 'has-link' : ''}`}
+                >
                   <span className={`rating-rank ${medal ? `is-${medal}` : ''}`}>{item.rank}</span>
-                  <Avatar name={item.display_name} photo={item.photo_url} />
+                  <Avatar name={item.display_name} photo={item.photo_url} frame={item.frame} />
                   <span className="rating-text">
-                    <span className="rating-name">{item.is_me ? 'Ты' : item.display_name}</span>
+                    {link ? (
+                      <Link to={link} className="rating-name rating-link">
+                        {name}
+                      </Link>
+                    ) : (
+                      <span className="rating-name">{name}</span>
+                    )}
+                    {frame && <span className="visually-hidden">{frame}</span>}
                     <span className="sub rating-sub">{rowSub(item, by)}</span>
                   </span>
                   <span className="rating-value">{formatRatingValue(item.value, by)}</span>
@@ -197,8 +218,10 @@ export function RatingScreen() {
       {state === 'ready' && data && !friendsEmpty && (
         <section aria-label="Твоё место" className="rating-me">
           <span className="rating-rank is-me">{data.me ? data.me.rank : '—'}</span>
+          <Avatar name="Ты" photo={null} label="Ты" className="is-me" frame={data.me?.frame} />
           <span className="rating-me-text">
             <span className="rating-name">Ты</span>
+            {frameLabel(data.me?.frame) && <span className="visually-hidden">{frameLabel(data.me?.frame)}</span>}
             <span className="sub rating-me-sub">{data.me ? rowSub(data.me, by) : 'Пока не в рейтинге'}</span>
           </span>
           <span className="rating-value">{data.me ? formatRatingValue(data.me.value, by) : '—'}</span>
