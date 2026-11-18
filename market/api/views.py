@@ -607,6 +607,21 @@ def rating(request):
 
 
 @endpoint("GET")
+def trader_profile(request, pk: int):
+    """Someone else's profile from the rating (spec E12): name, photo, frame and earned badges only.
+
+    No balance, positions or dates: who bet how stays private (CLAUDE.md), the time of a badge could tell it.
+    """
+    from ..honor import frame
+    from ..rating import participants
+    trader = participants().filter(pk=pk).first()
+    if trader is None:
+        return JsonResponse({"error": "Профиль не найден."}, status=404)
+    return {"id": trader.pk, "display_name": trader.display_name, "photo_url": trader.photo_url or None,
+            "frame": frame(trader), "badges": s.badges(trader, own=False)}
+
+
+@endpoint("GET")
 def profile(request):
     from ..rating import trader_stats
     from ..statistics import best_predictions, calibration, category_stats, referral_summary
