@@ -71,6 +71,7 @@ def me(trader: Trader) -> dict:
         "unread_notifications": visible_notifications(trader).filter(read_at__isnull=True).count(),
         "assist": assist.state(trader),
         "streak": streak(trader),
+        "badges": list(trader.badges.order_by("awarded_at", "id").values_list("kind", flat=True)),
     }
 
 
@@ -78,6 +79,26 @@ def streak(trader: Trader) -> dict:
     """Run of daily bonuses (spec E12.1): days so far and what tomorrow brings."""
     state = services.daily_streak_state(trader)
     return {"days": state["days"], "tomorrow": money(state["tomorrow"])}
+
+
+def badges(trader: Trader, *, own: bool = True) -> list[dict]:
+    """BadgeView list (spec E12.4). Own profile: all seven, earned first in the order received, then the rest
+    with progress hints. Someone else's: only earned ones, in the fixed order, without the time — by the time
+    of «Против толпы» one could tell how they bet. The market behind a badge is never shown."""
+    from .. import badges as rules
+    earned = list(trader.badges.order_by("awarded_at", "id"))
+    if not own:
+        got = {b.kind for b in earned}
+        return [{"kind": kind, "title": rules.title(kind), "hint": rules.described(kind), "earned": True,
+                 "awarded_at": None} for kind in rules.KINDS if kind in got]
+    views = [{"kind": b.kind, "title": rules.title(b.kind), "hint": rules.described(b.kind), "earned": True,
+              "awarded_at": iso(b.awarded_at)} for b in earned]
+    got = {b.kind for b in earned}
+    if len(got) < len(rules.KINDS):
+        progress = rules.rules(trader)
+        views += [{"kind": kind, "title": rules.title(kind), "hint": rules.hint(kind, progress[kind]),
+                   "earned": False, "awarded_at": None} for kind in rules.KINDS if kind not in got]
+    return views
 
 
 def notice(item) -> dict:

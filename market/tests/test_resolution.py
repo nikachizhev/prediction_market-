@@ -193,6 +193,7 @@ def daytime_after(hours):
     return datetime.combine(day, time(12), tzinfo=msk)
 
 
+@override_settings(BADGES_NOTIFY_FROM="2100-01-01T00:00:00+00:00")  # «Первая кровь» for the winner stays silent
 def test_worker_finalizes_and_sends_results_once(people, market, bot):
     creator, anya, boris = people
     propose(market, creator, "yes")
@@ -210,6 +211,7 @@ def test_worker_finalizes_and_sends_results_once(people, market, bot):
     assert bot.call_count == calls
 
 
+@override_settings(BADGES_NOTIFY_FROM="2100-01-01T00:00:00+00:00")  # only the results in the outbox
 def test_telegram_failure_does_not_block_money(people, market, bot):
     from market.models import BotMessage
     bot.side_effect = RuntimeError("telegram down")
