@@ -41,6 +41,7 @@ urlpatterns = [
     path("mine", views.mine, name="mine"),
     path("rating", views.rating, name="rating"),
     path("profile", views.profile, name="profile"),
+    path("traders/<int:pk>", views.trader_profile, name="trader_profile"),
     path("notifications", views.notifications, name="notifications"),
     path("notifications/read", views.notifications_read, name="notifications_read"),
     path("profile/history", views.profile_history, name="profile_history"),

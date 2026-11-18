@@ -166,7 +166,7 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
         if is_me:
             mine = row
         if rank <= TOP:
-            items.append({**row, "display_name": t.display_name, "photo_url": t.photo_url or None,
+            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": t.photo_url or None,
                           "is_me": is_me})
     return {"items": items, "me": mine,
             "min_resolved": min_resolved if group is not None else settings.RATING_ACCURACY_MIN_RESOLVED,
