@@ -620,6 +620,7 @@ def profile(request):
     return {
         "me": s.me(trader), "stats": trader_stats(trader),
         "streak": s.streak(trader),
+        "badges": s.badges(trader),
         "joined_at": s.iso(joined),
         "invited": referral["invited"],
         "referral": {**referral, "earned": s.money(referral["earned"]), "reward": s.money(referral["reward"])},
