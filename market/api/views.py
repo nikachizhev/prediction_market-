@@ -162,9 +162,7 @@ def session(request):
         services.skip_daily_reward_today(trader)
     reward = services.claim_daily_reward(trader)
     if reward:
-        streak = services.daily_streak_state(trader)
-        granted.append({"kind": "daily", "amount": s.money(reward.coins), "streak": streak["days"],
-                        "tomorrow": s.money(streak["tomorrow"])})
+        granted.append({"kind": "daily", "amount": s.money(reward.coins)})
     insurance = services.claim_insurance(trader)
     if insurance:
         granted.append({"kind": "insurance", "amount": s.money(insurance.amount)})
@@ -438,7 +436,13 @@ def buy(request, pk):
         raise BadRequest("Нет идентификатора покупки.")
     trade = services.buy(request.trader, question, side_of(data.get("side")), amount_of(data.get("amount")),
                          request_key=data["request_key"])
-    return trade_result(request, question, trade)
+    result = trade_result(request, question, trade)
+    bonus = services.forecast_bonus_of(trade)
+    if bonus:  # the first forecast of the day (spec E12.1); a repeated request reports the same bonus
+        grant = services.forecast_grant(bonus)
+        result["granted"] = {"kind": "forecast", "amount": s.money(grant["amount"]), "streak": grant["streak"],
+                             "tomorrow": s.money(grant["tomorrow"])}
+    return result
 
 
 @endpoint("POST")
@@ -587,6 +591,7 @@ def profile(request):
     joined = trader.created_at or (trader.user.date_joined if trader.user_id else None)
     return {
         "me": s.me(trader), "stats": trader_stats(trader),
+        "streak": s.streak(trader),
         "joined_at": s.iso(joined),
         "invited": referral["invited"],
         "referral": {**referral, "earned": s.money(referral["earned"]), "reward": s.money(referral["reward"])},
