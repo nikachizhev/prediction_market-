@@ -32,7 +32,8 @@ function withMarket(referralLink: string, marketId: number, mark: 'm' | 'b'): st
 
 /** Market id from a start_param `m<id>`, `ref_<code>-m<id>` or a brag card's `ref_<code>-b<id>`; null for anything else. */
 export function marketFromStartParam(startParam: string | null | undefined): number | null {
-  const m = /^(?:ref_.+-[mb]|m)(\d+)$/.exec(startParam ?? '');
+  // `ref_<code>-m<id>` (market share), `ref_<code>-b<id>` (brag card), `bc_<name>-m<id>` (broadcast button).
+  const m = /^(?:ref_.+-[mb]|bc_[A-Za-z0-9-]+?-m|m)(\d+)$/.exec(startParam ?? '');
   if (!m) return null;
   const id = Number(m[1]);
   return Number.isSafeInteger(id) && id > 0 ? id : null;

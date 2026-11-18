@@ -114,3 +114,11 @@ describe('api.brag', () => {
     expect(`${init.method} ${url}`).toBe('POST /api/markets/5/brag');
   });
 });
+
+describe('marketFromStartParam with a broadcast link', () => {
+  it('opens the market of `bc_<name>-m<id>` and nothing for `bc_<name>`', () => {
+    expect(marketFromStartParam('bc_back-nov-m17')).toBe(17);
+    expect(marketFromStartParam('bc_back-nov')).toBeNull();
+    expect(marketFromStartParam('bc_-m17')).toBeNull();
+  });
+});
