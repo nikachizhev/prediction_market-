@@ -19,6 +19,9 @@ import { InterestSettings } from '../components/InterestSettings';
 import { NotificationBell } from '../components/NotificationBell';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { Avatar } from '../components/Avatar';
+import { BadgesCard } from '../components/Badges';
+import { FrameCaption } from '../components/FrameCaption';
+import { StreakPlate } from '../components/StreakPlate';
 import { lineYAt } from '../chartMotion';
 import { CoinIcon } from '../components/CoinIcon';
 import { LiveLine } from '../components/LiveLine';
@@ -27,7 +30,7 @@ import { useToast } from '../components/Toast';
 import { formatDayMonth, formatMoney, formatSigned, formatSince, pluralize } from '../format';
 import { shareInvite } from '../invite';
 import { periodWord, PERIODS } from '../market';
-import { hasQuietMode, NOTIFY_NOTE, NOTIFY_OPTIONS, notifySummary, QUIET_OPTION, toggleNotify, withQuiet } from '../notifications';
+import { hasQuietMode, NOTIFY_NOTE, notifyOptions, notifySummary, QUIET_OPTION, toggleNotify, withQuiet } from '../notifications';
 import {
   amountTone,
   balanceChart,
@@ -51,6 +54,7 @@ import {
   seriesChangeLabel,
   type ChartMetric,
 } from '../profile';
+import { profileBadges } from '../rewards';
 import { useSession } from '../session';
 import { tg } from '../telegram';
 import './profile.css';
@@ -93,9 +97,10 @@ export function ProfileScreen() {
   return (
     <div className="screen profile">
       <header className="profile-head">
-        <Avatar name={me.name} photo={me.photo_url} size={64} />
+        <Avatar name={me.name} photo={me.photo_url} size={64} frame={me.frame} />
         <div className="profile-who">
           <h1 className="profile-name">{me.name}</h1>
+          <FrameCaption frame={me.frame} />
           <span className="sub small">
             В рейтинге: {me.display_name}
             {state === 'ready' && data?.joined_at ? ` · ${formatSince(data.joined_at)}` : ''}
@@ -114,6 +119,7 @@ export function ProfileScreen() {
       )}
 
       <BalanceCard fallback={state === 'ready' && data ? data.balance_history : null} balance={balance} />
+      <StreakPlate streak={(state === 'ready' && data?.streak) || me.streak} />
 
       {state === 'ready' && data ? (
         <Stats stats={data.stats} />
@@ -130,6 +136,9 @@ export function ProfileScreen() {
         )
       )}
 
+      {state === 'ready' && data && profileBadges(data.badges).length > 0 && (
+        <BadgesCard badges={profileBadges(data.badges)} mine />
+      )}
       {state === 'ready' && data && data.calibration.length > 0 && <Calibration buckets={data.calibration} />}
       {state === 'ready' && data && <Categories stats={data.categories} />}
       {state === 'ready' && data && <BestPredictions items={bestPredictionsOf(data)} />}
@@ -570,7 +579,7 @@ function SettingsNav() {
   );
 }
 
-/** Quiet mode and five switches; optimistic PATCH /api/me, the one switch rolls back on error. */
+/** Quiet mode and the switches the server knows; optimistic PATCH /api/me, the one switch rolls back on error. */
 function NotifySettings() {
   const { me, setMe, patchMe } = useSession();
   const toast = useToast();
@@ -637,7 +646,7 @@ function NotifySettings() {
         </ul>
       )}
       <ul className="profile-notify-list">
-        {NOTIFY_OPTIONS.map((o) => (
+        {notifyOptions(notify).map((o) => (
           <li key={o.key} className="profile-notify-row">
             <span className="profile-notify-text" id={`notify-${o.key}`}>
               <span className="profile-notify-label">{o.label}</span>
@@ -647,7 +656,7 @@ function NotifySettings() {
               type="button"
               role="switch"
               className="switch"
-              aria-checked={notify[o.key]}
+              aria-checked={notify[o.key] === true}
               aria-labelledby={`notify-${o.key}`}
               onClick={() => flip(o.key)}
             />

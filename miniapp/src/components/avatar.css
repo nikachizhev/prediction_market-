@@ -17,3 +17,33 @@
   background: var(--yes-tint);
   color: var(--yes);
 }
+
+/* Frame of last week's top 3 (spec E12.3): a ring outside the avatar, so the layout does not move. */
+:root {
+  --frame-gold: var(--gold);
+  --frame-silver: #8E99A8;
+  --frame-bronze: #B8692F;
+}
+
+:root[data-theme='dark'] {
+  --frame-silver: #C3CCD8;
+  --frame-bronze: #E2884F;
+}
+
+.avatar.has-frame {
+  box-shadow:
+    0 0 0 2px var(--card),
+    0 0 0 4px var(--frame);
+}
+
+.avatar.is-gold {
+  --frame: var(--frame-gold);
+}
+
+.avatar.is-silver {
+  --frame: var(--frame-silver);
+}
+
+.avatar.is-bronze {
+  --frame: var(--frame-bronze);
+}
