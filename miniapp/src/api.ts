@@ -162,6 +162,8 @@ export interface MarketDetail extends MarketCard {
     /** Markets of the author resolved by participants (phase 3d); missing on an older server. */
     resolved_by_participants?: number;
     resolved_by_ai?: number;
+    /** Last week's top-3 frame (spec E12.3); missing on an older server. */
+    frame?: Frame | null;
   };
   is_creator: boolean;
   can_trade: boolean;

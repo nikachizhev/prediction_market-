@@ -112,21 +112,6 @@
   gap: 10px;
 }
 
-.mk-avatar {
-  width: 32px;
-  height: 32px;
-  flex: 0 0 auto;
-  border-radius: 999px;
-  background: var(--yes-tint);
-  color: var(--yes);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
-  object-fit: cover;
-}
-
 .mk-author-text {
   display: flex;
   flex-direction: column;
