@@ -303,7 +303,9 @@ def _press(callback: dict) -> None:
     message = callback.get("message") or {}
     draft = None
     if len(parts) == 3 and parts[1] == "create" and parts[2]:
-        draft = MarketDraft.objects.select_related("group", "trader", "question").filter(code=parts[2]).first()
+        # Feed drafts (spec E9.6) live in the moderation bot and have no chat: never pressed from here.
+        draft = MarketDraft.objects.select_related("group", "trader", "question").filter(
+            code=parts[2], feed=False).first()
     if draft is None or (message.get("chat") or {}).get("id") != draft.group.telegram_chat_id:
         _answer(callback, ALERT_NOT_FOUND, alert=True)
         return

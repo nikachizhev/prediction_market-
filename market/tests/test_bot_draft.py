@@ -486,3 +486,15 @@ def test_unknown_or_foreign_chat_draft(bot, anya):
         "id": "y", "from": {"id": ANYA}, "data": f"draft:create:{draft.code}",
         "message": {"message_id": 1, "chat": {"id": -1}}}})
     assert bot.alerts() == [(bot_draft.ALERT_NOT_FOUND, True)] * 2 and not Question.objects.exists()
+
+
+def test_feed_draft_is_never_pressed_from_the_public_bot(bot, anya):
+    """A feed draft (spec E9.6) has no chat or caller: a forged `draft:create:<code>` gets «not found»."""
+    from market.models import MarketDraft
+    feed = MarketDraft.objects.create(code="feedcode1", feed=True, title="Выйдет ли патч до пятницы?",
+                                      criteria="По сайту разработчика", category="games",
+                                      expires_at=timezone.now() + timedelta(hours=2))
+    handle_update({"update_id": 5, "callback_query": {
+        "id": "z", "from": {"id": ANYA}, "data": f"draft:create:{feed.code}",
+        "message": {"message_id": 1, "chat": {"id": CHAT}}}})
+    assert bot.alerts() == [(bot_draft.ALERT_NOT_FOUND, True)] and not Question.objects.exists()
