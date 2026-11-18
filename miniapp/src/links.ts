@@ -1,5 +1,5 @@
 // Links to a market: «Поделиться» and the start_param deep link (docs/api.md, «Фаза 2»).
-import { api } from './api';
+import { api, ApiError } from './api';
 import { shareLink } from './market';
 import { tg } from './telegram';
 
@@ -9,18 +9,30 @@ import { tg } from './telegram';
  * Without `startapp` in the referral link the market goes alone: `?startapp=m<id>`.
  */
 export function marketShareLink(referralLink: string, marketId: number): string {
+  return withMarket(referralLink, marketId, 'm');
+}
+
+/**
+ * The brag card's link (T49): `…?startapp=ref_<code>-b<id>`. It opens the same market as `-m<id>`;
+ * the server counts the opens. Without a referral code it is the plain `m<id>`.
+ */
+export function bragShareLink(referralLink: string, marketId: number): string {
+  return withMarket(referralLink, marketId, 'b');
+}
+
+function withMarket(referralLink: string, marketId: number, mark: 'm' | 'b'): string {
   const m = /([?&]startapp=)([^&#]*)/.exec(referralLink);
   if (m) {
-    const value = m[2] ? `${m[2]}-m${marketId}` : `m${marketId}`;
+    const value = m[2] ? `${m[2]}-${mark}${marketId}` : `m${marketId}`;
     return referralLink.slice(0, m.index) + m[1] + value + referralLink.slice(m.index + m[0].length);
   }
   const sep = referralLink.includes('?') ? '&' : '?';
   return `${referralLink}${sep}startapp=m${marketId}`;
 }
 
-/** Market id from a start_param `m<id>` or `ref_<code>-m<id>`; null for anything else. */
+/** Market id from a start_param `m<id>`, `ref_<code>-m<id>` or a brag card's `ref_<code>-b<id>`; null for anything else. */
 export function marketFromStartParam(startParam: string | null | undefined): number | null {
-  const m = /^(?:ref_.+-)?m(\d+)$/.exec(startParam ?? '');
+  const m = /^(?:ref_.+-[mb]|m)(\d+)$/.exec(startParam ?? '');
   if (!m) return null;
   const id = Number(m[1]);
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -67,4 +79,36 @@ export async function shareMarket(market: { id: number; title: string }, referra
     }
   }
   tg.openTelegramLink(shareLink(marketShareLink(referralLink, market.id), market.title));
+}
+
+/**
+ * «Поделиться» of the brag card (T49): the prepared message when the client supports it; on a 503 or
+ * any other failure — t.me/share with the server's text and the `-b<id>` link. A 400 (nothing to brag
+ * about) is rethrown for the screen to show.
+ */
+export async function shareBrag(market: { id: number; title: string }, referralLink: string): Promise<void> {
+  tg.HapticFeedback.impact('light');
+  let text = '';
+  try {
+    const result = await api.brag(market.id);
+    text = result.text;
+    if (tg.canShareMessage) {
+      try {
+        await tg.shareMessage(result.prepared_message_id);
+        return;
+      } catch {
+        // Fall through to the plain link.
+      }
+    }
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 400) throw err;
+    text = fallbackText(err);
+  }
+  tg.openTelegramLink(shareLink(bragShareLink(referralLink, market.id), text || market.title));
+}
+
+function fallbackText(err: unknown): string {
+  const data = err instanceof ApiError ? err.data : null;
+  if (data && typeof data === 'object' && 'text' in data && typeof data.text === 'string') return data.text;
+  return '';
 }
