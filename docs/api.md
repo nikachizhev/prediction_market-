@@ -427,17 +427,17 @@ interface Me {                                     // + к фазе 3e
 
 | Метод | Путь | Тело | Ответ |
 | --- | --- | --- | --- |
-| GET | `/api/rating` | как раньше | + `frame: Frame \| null` у каждой строки и у `me`; + `honor: { week_start: string, places: HonorPlace[] }` — «Топ-3 прошлой недели», `places: []`, пока снимка нет или никто не набрал `HONOR_MIN_RESOLVED` (3) разрешённых прогнозов. Рейтинги чатов рамок и блока не дают |
+| GET | `/api/rating` | как раньше | + `frame: Frame \| null` у каждой строки и у `me`; + `honor: { week_start: string, places: HonorPlace[] }` — «Топ-3 прошлой недели», `places: []`, пока снимка нет или никто не набрал `HONOR_MIN_RESOLVED` (1) разрешённых прогнозов. Рейтинги чатов рамок и блока не дают |
 | GET | `/api/markets/{id}` | — | `author` + `frame: Frame \| null`; + `can_brag: boolean` — рынок завершён, я выиграл, рынок не из чата |
 | GET | `/api/profile` | — | + `badges: BadgeView[]` (все семь, с подсказками); + `streak: Streak` |
-| GET | `/api/traders/{id}` | — | у чужого профиля — только полученные: `badges: BadgeView[]` с `earned: true`; `frame` |
+| GET | `/api/traders/{id}` | — | `{ id, display_name, photo_url, frame, badges }` — чужой профиль (с 19.11.2026): только полученные значки (`earned: true`, `awarded_at: null`) в постоянном порядке; без баланса, статистики и позиций. Не участник — 404 |
 | POST | `/api/markets/{id}/brag` | — | `{ prepared_message_id }` для `WebApp.shareMessage` — «Угадал с шансом 12%, +340 монет», вопрос и кнопка с моей реферальной ссылкой; не выиграл или рынок чата — 400; Telegram недоступен — 503 (клиент открывает `t.me/share` с той же ссылкой) |
 
 Серия дней — в `POST /api/session` (`granted`) и в `Me.streak`; текст тоста: «Бонус дня: +25 монет · 2 дня подряд, завтра +30», на первом дне серии — без «подряд». Значок — запись во «Входящих» (`kind: "badges"`, фильтр «Мои») и сообщение бота. Место на доске — сообщение бота троим после 09:00 (`kind: "honor"`, переключателя нет, тихий режим глушит), во «Входящих» тоже.
 
 ### Бот и бэкенд
 
-- Серия: `services.claim_daily_reward` считает дни подряд по `DailyReward` (нулевая запись дня стартового пакета — первый день), бонус — `DAILY_BONUS_STREAK` в настройках; `services.daily_streak_state(trader)` отдаёт `Streak`.
+- Серия (с T56): бонус дня — плоские `DAILY_BONUS` (20); бонус за прогноз — `services._grant_forecast_bonus` внутри `buy`, запись `ForecastBonus` на человека и день, таблица `FORECAST_BONUS_STREAK`; `services.forecast_streak_state(trader)` отдаёт `Streak`.
 - Доска: `WeeklyTop` — снимок (неделя, место, участник, прибыль, число разрешённых прогнозов); уникальны место в неделе и участник в неделе. Снимок делает воркер в понедельник (T47), `notified_at` — когда поставлено сообщение.
 - Значки: `Badge` — один на человека и вид (`one_badge_per_kind`); `question` — рынок, которым значок закрыт (другим не показывается); `silent` — выдан за прошлое при запуске, без сообщений. Правила — T48 (`market/badges.py`), пороги — `BADGE_*` в настройках.
 - Колесо: `WheelSpin`, проводка `wheel` в `LedgerEntry.BONUS_KINDS`, `WHEEL_PRIZES`, `WHEEL_MIN_TRADE`, `WHEEL_ENABLED`.
@@ -454,6 +454,13 @@ interface Me {                                     // + к фазе 3e
 - **Серия прогнозов (T56, заменит серию дней T45).** До T56 действует описанное выше. После: `Grant.kind` + `"forecast"`; `POST /api/session` отдаёт `daily` всегда на 20 монет и без `streak` / `tomorrow`; `TradeResult` покупки + `granted?: Grant` с `kind: "forecast"`, `streak` и `tomorrow`, когда это первая за день покупка от `FORECAST_BONUS_MIN_TRADE` (10) монет. `Streak.days` — дней подряд с такой покупкой, `Streak.tomorrow` — бонус за завтрашний прогноз (5, 10, … 30). Тост после покупки: «Бонус за прогноз: +10 монет · 2 дня подряд, завтра +15».
 - **Рассылка (T51).** Вид сообщения `broadcast`: переключателя в профиле нет, в `Me.notify` не попадает; отказ — `notify_prefs["broadcast"] = false`. Ссылка кнопки — `startapp=bc_<имя>` или `bc_<имя>-m<id>`; `POST /api/session` с таким `start_param` пишет событие `broadcast_open`.
 - **События (E7).** `forecast_bonus`, `badge_awarded`, `honor_snapshot`, `brag_share`, `brag_open`, `broadcast_queued`, `broadcast_sent`, `broadcast_optout`, `broadcast_open`, `feed_draft_offered`, `feed_draft_created`, `feed_draft_skipped`.
+
+### Итог фазы 3f (19.11.2026)
+
+- Строки `GET /api/rating` (общий, друзья, чат) + `id` — для ссылки на чужой профиль; у `me` его нет.
+- `GET /api/profile` → `badges`: сначала полученные в порядке получения, потом остальные с подсказкой-прогрессом («3 из 5 верных подряд»).
+- `MarketDetail.author.frame` — рамка автора (T47).
+- Ссылка `bc_<имя>-m<id>` открывает рынок в Mini App так же, как `ref_<код>-m<id>`.
 
 ### Колесо дня (E12.2)
 
