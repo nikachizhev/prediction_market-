@@ -597,33 +597,51 @@ def create_question(
     return question
 
 
-def portfolio_value(trader: Trader) -> Decimal:
-    """Positions in open/closed questions valued at the current price."""
+def portfolio_value(trader: Trader, chats: bool | None = None) -> Decimal:
+    """Positions in open/closed questions valued at the current price.
+
+    `chats=True` — only closed chats' markets, `False` — only the others, `None` — all.
+    """
     total = 0.0
     positions = Position.objects.filter(
         trader=trader, question__status__in=[Question.Status.OPEN, Question.Status.CLOSED]
     ).select_related("question")
+    if chats is True:
+        positions = positions.filter(question__group__kind="chat")
+    elif chats is False:
+        positions = positions.exclude(question__group__kind="chat")
     for p in positions:
         pr = p.question.prob
         total += float(p.yes_shares) * pr + float(p.no_shares) * (1.0 - pr)
     return _d(total).quantize(CENT)
 
 
-def profit(trader: Trader) -> Decimal:
-    """Wealth gained by forecasting and running markets; bonus coins do not count."""
+def profit(trader: Trader, feed_only: bool = False) -> Decimal:
+    """Wealth gained by forecasting and running markets; bonus coins do not count.
+
+    `feed_only` — the general rating's profit (spec E5, «Что считает общий рейтинг»): closed chats' markets
+    are left out — their entries, positions and frozen subsidies — so two people in their own chat cannot
+    pump each other into the general top.
+    """
     trader.refresh_from_db(fields=["balance"])
     from django.db.models import Sum
     daily = trader.daily_rewards.aggregate(total=Sum("coins"))["total"] or Decimal(0)
     # Daily bonuses are counted via DailyReward (it predates the ledger); the starter pack via START_BALANCE.
     other = trader.ledger.filter(kind__in=[LedgerEntry.Kind.INSURANCE, LedgerEntry.Kind.REFERRAL,
-                                           LedgerEntry.Kind.WHEEL]).aggregate(
+                                           LedgerEntry.Kind.WHEEL, LedgerEntry.Kind.FORECAST]).aggregate(
         total=Sum("amount"))["total"] or Decimal(0)
     # 1-on-1 challenges stay out of the rating (spec E11), frozen stakes included.
     other += trader.ledger.filter(kind__in=LedgerEntry.CHALLENGE_KINDS).aggregate(
         total=Sum("amount"))["total"] or Decimal(0)
-    locked = trader.created_questions.exclude(
-        status__in=[Question.Status.RESOLVED, Question.Status.ANNULLED]).aggregate(total=Sum("subsidy"))["total"] or Decimal(0)
-    return trader.balance + portfolio_value(trader) + locked - Decimal(settings.START_BALANCE) - daily - other
+    unfinished = trader.created_questions.exclude(status__in=[Question.Status.RESOLVED, Question.Status.ANNULLED])
+    locked = unfinished.aggregate(total=Sum("subsidy"))["total"] or Decimal(0)
+    total = trader.balance + portfolio_value(trader) + locked - Decimal(settings.START_BALANCE) - daily - other
+    if not feed_only:
+        return total
+    chat_entries = trader.ledger.filter(question__group__kind="chat").exclude(
+        kind__in=LedgerEntry.BONUS_KINDS + LedgerEntry.CHALLENGE_KINDS).aggregate(total=Sum("amount"))["total"] or Decimal(0)
+    chat_locked = unfinished.filter(group__kind="chat").aggregate(total=Sum("subsidy"))["total"] or Decimal(0)
+    return total - chat_entries - portfolio_value(trader, chats=True) - chat_locked
 
 
 def daily_bonus_for(streak_day: int) -> Decimal:

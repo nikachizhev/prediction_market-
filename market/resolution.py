@@ -158,8 +158,10 @@ def tick(now=None) -> dict:
         log.exception("bot outbox flush failed")
 
     # Closed chats (spec E8): disputes for chat admins, then the chats' own outbox.
-    from . import bot_challenges, bot_chats, chat_disputes
-    for name, step in (("challenges", bot_challenges.tick), ("chat_disputes", chat_disputes.tick), ("chats", bot_chats.tick)):
+    from . import badges, bot_challenges, bot_chats, chat_disputes, honor
+    # Rewards (spec E12): badges for paid-out markets, then Monday's honor-board snapshot.
+    for name, step in (("challenges", bot_challenges.tick), ("chat_disputes", chat_disputes.tick), ("chats", bot_chats.tick),
+                       ("badges", badges.tick), ("honor", honor.tick)):
         try:
             for key, value in step(now).items():
                 done[f"{name}_{key}"] = value
