@@ -75,8 +75,8 @@ def me(trader: Trader) -> dict:
 
 
 def streak(trader: Trader) -> dict:
-    """Run of daily bonuses (spec E12.1): days so far and what tomorrow brings."""
-    state = services.daily_streak_state(trader)
+    """Run of days with a forecast (spec E12.1, T56): days so far and the bonus for the next forecast."""
+    state = services.forecast_streak_state(trader)
     return {"days": state["days"], "tomorrow": money(state["tomorrow"])}
 
 
