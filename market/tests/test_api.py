@@ -239,7 +239,9 @@ def test_create_market_key_of_another_trader_rejected(anya, boris):
 
 
 def test_create_market_tells_the_creator_in_the_bot(anya, bot_send):
-    resolves = timezone.make_aware(timezone.datetime(2026, 11, 16, 12, 0))
+    # Relative to the clock: a fixed date stops being in the future and the market is refused.
+    resolves = (timezone.now() + timedelta(days=5)).replace(hour=12, minute=0, second=0, microsecond=0)
+    from market.bot_resolution import day_month
     key = str(uuid.uuid4())
     code, data = anya.post("markets", create_payload(request_key=key, title="Сдам сессию без троек?",
                                                      closes_at=(resolves - timedelta(days=1)).isoformat(),
@@ -247,7 +249,7 @@ def test_create_market_tells_the_creator_in_the_bot(anya, bot_send):
     assert code == 200 and data["bot_notified"] is True
     chat_id, text = bot_send.call_args.args
     assert chat_id == 1001
-    assert "«Сдам сессию без троек?»" in text and "16 ноября напишу тебе здесь" in text and "фото по желанию" in text
+    assert "«Сдам сессию без троек?»" in text and f"{day_month(resolves)} напишу тебе здесь" in text and "фото по желанию" in text
     button = bot_send.call_args.kwargs["reply_markup"]["inline_keyboard"][0][0]
     assert button["text"] == "Открыть рынок" and button["web_app"]["url"].endswith(f"/app/market/{data['market']['id']}")
     # The repeat of a lost response does not write again.

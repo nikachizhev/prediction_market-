@@ -454,3 +454,32 @@ class BadgeAdmin(admin.ModelAdmin):
     list_display = ("trader", "kind", "silent", "awarded_at")
     list_filter = ("kind", "silent")
     list_select_related = ("trader",)
+
+
+from .models import ForecastBonus, HonorWeek  # noqa: E402 - kept with its block
+
+
+@admin.register(HonorWeek)
+class HonorWeekAdmin(admin.ModelAdmin):
+    """Weeks the honor board was computed for, empty ones included: read-only."""
+    list_display = ("week_start", "places", "created_at")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(ForecastBonus)
+class ForecastBonusAdmin(admin.ModelAdmin):
+    """Bonus for a forecast (spec E12.1): money moves only through services.py, so read-only."""
+    list_display = ("trader", "day", "streak", "amount", "created_at")
+    list_filter = ("day",)
+    list_select_related = ("trader",)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

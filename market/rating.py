@@ -1,8 +1,9 @@
 """Mini App rating and personal stats. Bonus coins never count as profit."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.db.models import Q, Sum
@@ -11,36 +12,86 @@ from django.utils import timezone
 from . import services
 from .models import LedgerEntry, Position, Question, Trade, Trader
 
-PERIODS = {"week": timedelta(days=7), "month": timedelta(days=30)}
+MSK = ZoneInfo("Europe/Moscow")
+MONTH = timedelta(days=30)
 TOP = 100
 
 
+def week_start(now=None) -> datetime:
+    """Monday 00:00 Moscow of the calendar week containing `now` (spec E12.3: «Неделя» is calendar)."""
+    local = (now or timezone.now()).astimezone(MSK)
+    monday = local.date() - timedelta(days=local.weekday())
+    return datetime.combine(monday, time.min, tzinfo=MSK)
+
+
+def week_ends_in_days(now=None) -> int:
+    """Full days left until the current calendar week ends (Sunday 23:59 Moscow): 7 at Monday 00:00, 0 on Sunday."""
+    now = now or timezone.now()
+    return ((week_start(now) + timedelta(days=7)) - now).days
+
+
+def period_bounds(period: str, now=None) -> tuple[datetime | None, datetime | None]:
+    """(start, end) of a rating tab: the calendar week, the last 30 days or all time (None, None)."""
+    now = now or timezone.now()
+    if period == "week":
+        return week_start(now), None
+    if period == "month":
+        return now - MONTH, None
+    return None, None
+
+
 def _since(period: str):
-    return timezone.now() - PERIODS[period] if period in PERIODS else None
+    return period_bounds(period)[0]
 
 
-def realized_profit(trader: Trader, since, group=None) -> Decimal:
-    """Cash result of markets settled since `since`: stakes, sales, payouts, creator income.
+def _scoped(entries, group):
+    """Chat rating: only that chat's markets; general rating: everything but closed chats (spec E5)."""
+    if group is not None:
+        return entries.filter(question__group=group)
+    return entries.exclude(question__group__kind="chat")
 
-    With `group` only that chat's markets count (spec E8.3); `since=None` then means all time.
+
+def realized_profit(trader: Trader, since, group=None, until=None) -> Decimal:
+    """Cash result of markets settled in [since, until): stakes, sales, payouts, creator income.
+
+    With `group` only that chat's markets count (spec E8.3), without it closed chats' markets never count
+    (spec E5, «Что считает общий рейтинг»); `since=None` then means all time.
     """
-    entries = trader.ledger.exclude(kind__in=LedgerEntry.BONUS_KINDS)
+    entries = _scoped(trader.ledger.exclude(kind__in=LedgerEntry.BONUS_KINDS), group)
     entries = entries.filter(question__resolved_at__gte=since) if since is not None else \
         entries.filter(question__resolved_at__isnull=False)
-    if group is not None:
-        entries = entries.filter(question__group=group)
+    if until is not None:
+        entries = entries.filter(question__resolved_at__lt=until)
     total = entries.aggregate(t=Sum("amount"))["t"]
     return total or Decimal(0)
 
 
-def accuracy(trader: Trader, since=None, group=None) -> tuple[int, int]:
+def window_profits(start, end=None, group=None) -> dict[int, Decimal]:
+    """{trader id: realized profit on markets settled in [start, end)} for everyone, in one query.
+
+    Same rules as `realized_profit`: bonuses and 1-on-1 challenges never count, closed chats' markets only
+    on their own chat's board. Both bounds make a late snapshot give the same result (spec E12.3).
+    """
+    entries = LedgerEntry.objects.exclude(kind__in=LedgerEntry.BONUS_KINDS + LedgerEntry.CHALLENGE_KINDS)
+    entries = _scoped(entries, group).filter(question__resolved_at__isnull=False)
+    if start is not None:
+        entries = entries.filter(question__resolved_at__gte=start)
+    if end is not None:
+        entries = entries.filter(question__resolved_at__lt=end)
+    return {pk: total or Decimal(0) for pk, total in
+            entries.values("trader").annotate(total=Sum("amount")).values_list("trader", "total")}
+
+
+def accuracy(trader: Trader, since=None, group=None, until=None) -> tuple[int, int]:
     """(correct, evaluated) over resolved markets where the trader leaned to one side."""
     positions = Position.objects.filter(trader=trader, question__status=Question.Status.RESOLVED,
                                         question__kind=Question.Kind.LMSR).select_related("question")
     if since is not None:
         positions = positions.filter(question__resolved_at__gte=since)
-    if group is not None:
-        positions = positions.filter(question__group=group)
+    if until is not None:
+        positions = positions.filter(question__resolved_at__lt=until)
+    positions = positions.filter(question__group=group) if group is not None else \
+        positions.exclude(question__group__kind="chat")
     correct = evaluated = 0
     for p in positions:
         if p.yes_shares == p.no_shares:
@@ -75,6 +126,7 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
     chat's markets; `me` may be None (the bot's /top).
     """
     since = _since(period)
+    window = window_profits(since, group=group) if since is not None else None
     if group is not None:
         people = chat_members(group)
     else:
@@ -85,10 +137,12 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
     for t in people:
         correct, evaluated = accuracy(t, since, group)
         share = correct / evaluated if evaluated else None
-        if group is not None:
-            profit = realized_profit(t, since, group)
+        if window is not None:
+            profit = window.get(t.pk, Decimal(0))
+        elif group is not None:
+            profit = realized_profit(t, None, group)
         else:
-            profit = services.profit(t) if since is None else realized_profit(t, since)
+            profit = services.profit(t, feed_only=True)
         if by == "accuracy":
             if evaluated < min_resolved:
                 continue
@@ -108,7 +162,8 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
             items.append({**row, "display_name": t.display_name, "photo_url": t.photo_url or None,
                           "is_me": is_me})
     return {"items": items, "me": mine,
-            "min_resolved": min_resolved if group is not None else settings.RATING_ACCURACY_MIN_RESOLVED}
+            "min_resolved": min_resolved if group is not None else settings.RATING_ACCURACY_MIN_RESOLVED,
+            "week_ends_in_days": week_ends_in_days()}
 
 
 def chat_rank(me: Trader, group) -> int | None:
