@@ -1,0 +1,210 @@
+/* Rewards in the calm look (spec E12): streak plate, badges grid, «Топ-3 прошлой недели». */
+
+/* ---- Forecast streak: a profile tile stretched to the full width ---- */
+
+.streak-plate {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.streak-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.streak-label {
+  font-size: 12px;
+}
+
+.streak-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.streak-plate.is-active .streak-title {
+  font-size: 22px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-note {
+  flex: 0 1 auto;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.streak-plate:not(.is-active) .streak-note {
+  flex: 0 1 50%;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* ---- Badges ---- */
+
+.badges-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+
+.badges-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.badges-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.badges-count {
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.badges-empty {
+  margin: 0;
+  font-size: 13px;
+}
+
+.badge-grid {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.badge-card {
+  min-height: 132px;
+  padding: 12px 6px 10px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+
+.badge-card .badge-icon {
+  margin-bottom: 6px;
+  flex: none;
+}
+
+.badge-card.is-earned {
+  background: var(--gold-tint);
+  color: var(--gold-ink);
+}
+
+.badge-card.is-locked {
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  color: var(--sub);
+}
+
+.badge-card.is-locked .badge-icon {
+  opacity: 0.55;
+}
+
+.badge-title {
+  font-size: 13px;
+  line-height: 1.2;
+  font-weight: 700;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.badge-card.is-locked .badge-title {
+  color: var(--sub);
+}
+
+.badge-hint {
+  font-size: 11px;
+  line-height: 1.3;
+  color: var(--sub);
+  overflow-wrap: anywhere;
+}
+
+.badge-card.is-earned .badge-hint {
+  color: color-mix(in srgb, var(--ink) 72%, transparent);
+}
+
+/* ---- «Топ-3 прошлой недели» ---- */
+
+.honor-board {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.honor-title {
+  margin: 0 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.honor-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.honor-row.is-me .rating-name {
+  color: var(--yes);
+}
+
+.honor-note {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* ---- Frame caption next to a name ---- */
+
+.frame-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sub);
+}
+
+/* The colour sits in the dot: silver text on white would be too pale to read. */
+.frame-caption::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--frame);
+}
+
+.frame-caption.is-gold {
+  --frame: var(--frame-gold);
+}
+
+.frame-caption.is-silver {
+  --frame: var(--frame-silver);
+}
+
+.frame-caption.is-bronze {
+  --frame: var(--frame-bronze);
+}

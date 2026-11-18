@@ -19,8 +19,9 @@ export interface Limits {
 }
 
 /** What the bot may send (docs/api.md, «Фаза 2»). */
-export type NotifyKind = 'results' | 'moves' | 'closing' | 'referral' | 'creator';
-export type NotifySettings = { [k in NotifyKind]: boolean };
+export type NotifyKind = 'results' | 'moves' | 'closing' | 'referral' | 'creator' | 'badges';
+/** `badges` (phase 3f) is missing on an older server. */
+export type NotifySettings = { [k in Exclude<NotifyKind, 'badges'>]: boolean } & { badges?: boolean };
 
 export interface Me {
   id: number;
@@ -47,6 +48,10 @@ export interface Me {
   notify_quiet?: boolean;
   /** Run of days with a forecast (phase 3f, T56); missing on an older server. */
   streak?: Streak;
+  /** Rewards (phase 3f, T50); missing on an older server. */
+  frame?: Frame | null;
+  /** Earned badges in the order they were awarded. */
+  badges?: BadgeKind[];
 }
 
 /**
@@ -301,10 +306,14 @@ export interface RatingRow {
 }
 
 export interface RatingResponse {
-  items: (RatingRow & { display_name: string; photo_url: string | null; is_me: boolean })[];
-  me: RatingRow | null;
+  items: (RatingRow & RatingPerson)[];
+  me: (RatingRow & RatingRewards) | null;
   /** Resolved predictions needed for the overall accuracy rating. */
   min_resolved: number;
+  /** «Топ-3 прошлой недели» (phase 3f); missing on an older server and in chat ratings. */
+  honor?: Honor;
+  /** Full days left in the calendar week (phase 3f); missing on an older server. */
+  week_ends_in_days?: number;
 }
 
 export interface CalibrationBucket {
@@ -374,6 +383,68 @@ export interface ProfileResponse {
   referral?: ReferralSummary;
   categories?: CategoryStat[];
   best_predictions?: BestPrediction[];
+  /** Phase 3f: all seven badges with hints; missing on an older server. */
+  badges?: BadgeView[];
+  /** Phase 3f: the run of days with a forecast; missing on an older server. */
+  streak?: Streak;
+}
+
+// ---- Rewards (docs/api.md, «Фаза 3f», spec E12; T50) ----
+
+/** Frame of last week's top 3 (E12.3); kept for the whole next week. */
+export type Frame = 'gold' | 'silver' | 'bronze';
+
+export type BadgeKind = 'first' | 'prophet' | 'against' | 'judge' | 'leader' | 'duel' | 'optimist';
+
+export interface BadgeView {
+  kind: BadgeKind;
+  /** «Первая кровь», «Пророк», … */
+  title: string;
+  /** What it is for; for one not earned yet — a hint with progress: «3 из 5 верных подряд». */
+  hint: string;
+  earned: boolean;
+  /** Always null in someone else's profile: the time of a badge could give away a side. */
+  awarded_at: string | null;
+}
+
+export interface HonorPlace {
+  place: 1 | 2 | 3;
+  display_name: string;
+  photo_url: string | null;
+  /** Profit of that week on the public feed. */
+  profit: Money;
+  is_me: boolean;
+}
+
+export interface Honor {
+  week_start: string;
+  /** Empty until a snapshot exists or nobody qualified; fewer than three places is possible. */
+  places: HonorPlace[];
+}
+
+/** Fields the general rating adds to its rows (phase 3f); missing on an older server and in chat ratings. */
+export interface RatingRewards {
+  frame?: Frame | null;
+}
+
+export interface RatingPerson extends RatingRewards {
+  display_name: string;
+  photo_url: string | null;
+  is_me: boolean;
+  /**
+   * Trader id for opening their profile (GET /api/traders/{id}). Not in the contract yet:
+   * without it the row is not a link.
+   */
+  id?: number;
+}
+
+/** Someone else's profile (GET /api/traders/{id}): only earned badges, without dates. */
+export interface TraderProfile {
+  id: number;
+  display_name: string;
+  photo_url: string | null;
+  frame?: Frame | null;
+  badges?: BadgeView[];
 }
 
 // ---- Quick market creation (docs/api.md, «Фаза 3a») ----
@@ -726,6 +797,9 @@ export const api = {
   ) => request<RatingResponse>('GET', withQuery('/rating', params)),
 
   profile: () => request<ProfileResponse>('GET', '/profile'),
+
+  /** Someone else's profile (phase 3f); 404 — unknown trader. */
+  trader: (id: number) => request<TraderProfile>('GET', `/traders/${id}`),
 
   /** Chats where I am a member by the last check; no requests to Telegram. */
   chats: () => request<{ items: ChatSpace[] }>('GET', '/chats'),
