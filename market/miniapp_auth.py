@@ -5,6 +5,7 @@ import hashlib
 import hmac
 import json
 import random
+import re
 import secrets
 import time
 from dataclasses import dataclass
@@ -103,6 +104,18 @@ def _referrer(start_param: str) -> Trader | None:
     if not code or (sep and not market.isdigit()):
         return None
     return Trader.objects.filter(referral_code=code).first()
+
+
+# The button of a broadcast (spec E12.6): `bc_<name>` opens the feed, `bc_<name>-m<id>` a market.
+BROADCAST_START = re.compile(r"^bc_([A-Za-z0-9-]{1,32}?)(?:-m(\d+))?$")
+
+
+def broadcast_from_start_param(start_param: str) -> tuple[str, int | None] | None:
+    """(name, market id or None) of a broadcast link; None for anything else."""
+    match = BROADCAST_START.match(start_param or "")
+    if not match:
+        return None
+    return match.group(1), int(match.group(2)) if match.group(2) else None
 
 
 def get_or_create_trader(session: TelegramSession) -> tuple[Trader, bool]:
