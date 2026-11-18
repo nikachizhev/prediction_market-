@@ -154,7 +154,7 @@ WHEEL_ENABLED = os.environ.get("WHEEL_ENABLED", "0") == "1"
 # «Доска почёта» (spec E12.3): the top-3 of the week by profit is frozen on Monday after 00:00 Moscow and
 # keeps a frame for the week; a place needs at least this many resolved predictions in that week. No coins.
 HONOR_TOP = 3
-HONOR_MIN_RESOLVED = 3
+HONOR_MIN_RESOLVED = 1          # 10.11.2026: 1 at the start, raise to 3 with more than 20 forecasters a week
 # Badges (spec E12.4): given once, no coins; cancelled markets count neither way.
 BADGE_PROPHET_STREAK = 5        # «Пророк»: correct predictions in a row
 BADGE_OPTIMIST_STREAK = 5       # «Оптимист»: wrong predictions in a row
@@ -163,6 +163,25 @@ BADGE_AGAINST_MIN_TRADE = 10    # ...for at least this many coins, and it won
 BADGE_JUDGE_MARKETS = 10        # «Честный судья»: own markets resolved without an upheld dispute
 BADGE_LEADER_PARTICIPANTS = 10  # «Заводила»: participants in one own market
 BADGE_DUELIST_WINS = 5          # «Дуэлянт»: 1-on-1 challenges won
+BADGE_MIN_STAKE = 10            # a prediction for badges: a position with at least this much put in, alive at the outcome
+BADGE_JUDGE_MIN_PARTICIPANTS = 3  # «Честный судья» counts only markets the author resolved with this many participants
+BADGE_DUELIST_OPPONENTS = 3     # «Дуэлянт»: the wins are against at least this many different people
+# A badge completed by a market paid out before this moment is given silently (for the past, spec E12.4),
+# whatever the order of the deploy and the first worker tick. ISO datetime; set it to the deploy day.
+BADGES_NOTIFY_FROM = os.environ.get("BADGES_NOTIFY_FROM", "2026-11-20T00:00:00+03:00")
+# Bonus for a forecast (spec E12.1, T56): the first purchase of a Moscow day of at least FORECAST_BONUS_MIN_TRADE
+# in a market; the table goes by the day of the run, its last value repeats. A bonus: never counts as profit.
+FORECAST_BONUS_STREAK = (5, 10, 15, 20, 25, 30)
+FORECAST_BONUS_MIN_TRADE = 10
+# Feed drafts (spec E9.6, T57): once a day after FEED_DRAFTS_HOUR (Moscow) the AI-outcome model with web search
+# offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
+FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
+FEED_DRAFTS_PER_DAY = 5
+FEED_DRAFTS_HORIZON_DAYS = 14
+FEED_DRAFTS_HOUR = 9
+FEED_DRAFTS_HOURS = 48          # a draft not used by then expires
+# One message to everyone (spec E12.6, T51): bot messages per second, below Telegram's ~30/s.
+BROADCAST_RATE = 20
 
 # AI rules helper (spec E9.1): any OpenAI-compatible chat completions API, OpenRouter by default.
 # Without a key the helper is off and the creation wizard works as before.

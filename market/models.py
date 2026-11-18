@@ -591,9 +591,10 @@ class LedgerEntry(models.Model):
         CHALLENGE_DISPUTE = "challenge_dispute", "Спор в вызове"
         CHALLENGE_DISPUTE_BACK = "challenge_disp_back", "Спор в вызове признан"
         WHEEL = "wheel", "Колесо дня"
+        FORECAST = "forecast", "Бонус за прогноз"
 
     # Coins that appear from nothing; excluded from profit in the rating.
-    BONUS_KINDS = (Kind.STARTER, Kind.DAILY, Kind.INSURANCE, Kind.REFERRAL, Kind.WHEEL)
+    BONUS_KINDS = (Kind.STARTER, Kind.DAILY, Kind.INSURANCE, Kind.REFERRAL, Kind.WHEEL, Kind.FORECAST)
     # 1-on-1 challenges (spec E11) stay out of the rating and statistics: two people could pump each other.
     CHALLENGE_KINDS = (Kind.CHALLENGE_STAKE, Kind.CHALLENGE_PAYOUT, Kind.CHALLENGE_REFUND,
                        Kind.CHALLENGE_DISPUTE, Kind.CHALLENGE_DISPUTE_BACK)
@@ -876,8 +877,17 @@ class MarketDraft(models.Model):
     or `Изменить` in the Mini App (`startapp=draft_<code>`). Only the caller may use it; lives CHAT_DRAFT_HOURS.
     """
     code = models.CharField(max_length=16, unique=True)
-    trader = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="market_drafts")
-    group = models.ForeignKey(Group, on_delete=models.CASCADE, related_name="market_drafts")
+    # A feed draft (spec E9.6) has no trader until someone on the team presses `Создать`, and no group.
+    trader = models.ForeignKey(Trader, null=True, blank=True, on_delete=models.CASCADE, related_name="market_drafts")
+    group = models.ForeignKey(Group, null=True, blank=True, on_delete=models.CASCADE, related_name="market_drafts")
+    # Feed drafts (spec E9.6, phase 3f): prepared daily by the model with web search, offered in the moderation bot.
+    feed = models.BooleanField(default=False, db_index=True)
+    ai_source = models.CharField(max_length=120, blank=True, default="")   # goes to Question.ai_source
+    source_url = models.URLField(max_length=500, blank=True, default="")   # a link from the search results
+    # {moderator chat id: message id} of the previews, edited after `Создать` / `Пропустить`.
+    offered = models.JSONField(default=dict, blank=True)
+    skipped_at = models.DateTimeField(null=True, blank=True)
+    skipped_by = models.ForeignKey(Trader, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     # The message the command replied to: the announcement goes as a reply to it.
     source_text = models.TextField(blank=True, default="")
     source_message_id = models.BigIntegerField(null=True, blank=True)
@@ -1107,3 +1117,31 @@ class Badge(models.Model):
 
     def __str__(self) -> str:
         return f"{self.get_kind_display()} — {self.trader}"
+
+
+class ForecastBonus(models.Model):
+    """Bonus for the first purchase of a Moscow day (spec E12.1, phase 3f): one per trader and day."""
+
+    trader = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="forecast_bonuses")
+    day = models.DateField()
+    streak = models.PositiveSmallIntegerField()   # which day of the run this is
+    amount = models.DecimalField(max_digits=8, decimal_places=2)
+    trade = models.OneToOneField(Trade, null=True, blank=True, on_delete=models.SET_NULL, related_name="forecast_bonus")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "бонус за прогноз"
+        verbose_name_plural = "бонусы за прогноз"
+        constraints = [models.UniqueConstraint(fields=["trader", "day"], name="one_forecast_bonus_per_day")]
+
+
+class HonorWeek(models.Model):
+    """A week the honor board has been computed for (spec E12.3), even an empty one: never recomputed."""
+
+    week_start = models.DateField(unique=True)   # the Monday (Moscow) of the ranked week
+    places = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "неделя доски почёта"
+        verbose_name_plural = "недели доски почёта"
