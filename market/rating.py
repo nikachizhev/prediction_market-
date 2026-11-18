@@ -150,11 +150,18 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
         else:
             rows.append((profit, 0, t, evaluated, share, profit))
     rows.sort(key=lambda r: (-r[0], -r[1], r[2].pk))
+    # Last week's top-3 frame (spec E12.3); chat boards give none.
+    if group is None:
+        from .honor import frames as honor_frames
+        frames = honor_frames()
+    else:
+        frames = {}
     items, mine = [], None
     for rank, (value, _, t, evaluated, share, profit) in enumerate(rows, start=1):
         shown = f"{value:.4f}" if by == "accuracy" else f"{value:.2f}"
         row = {"rank": rank, "value": shown, "predictions": evaluated,
-               "accuracy": round(share, 4) if share is not None else None, "profit": f"{profit:.2f}"}
+               "accuracy": round(share, 4) if share is not None else None, "profit": f"{profit:.2f}",
+               "frame": frames.get(t.pk)}
         is_me = me is not None and t.pk == me.pk
         if is_me:
             mine = row

@@ -568,10 +568,13 @@ def mine(request):
 
 @endpoint("GET")
 def rating(request):
+    from ..honor import board
     from ..rating import leaderboard
     trader = request.trader
-    return leaderboard(trader, scope=request.GET.get("scope", "all"), by=request.GET.get("by", "profit"),
-                       period=request.GET.get("period", "all"))
+    return {**leaderboard(trader, scope=request.GET.get("scope", "all"), by=request.GET.get("by", "profit"),
+                          period=request.GET.get("period", "all")),
+            # «Топ-3 прошлой недели» (spec E12.3): the same block on the general and the friends board.
+            "honor": board(trader)}
 
 
 @endpoint("GET")

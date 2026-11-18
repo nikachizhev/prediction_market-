@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .. import assist, notify_levels, services
 from ..bot_notifications import group_of, notify_settings, quiet_mode
+from ..honor import frame as honor_frame
 from ..models import CATEGORIES, MarketSubscription, Position, Question, Trade, Trader
 from ..notifications import visible_notifications
 
@@ -71,6 +72,7 @@ def me(trader: Trader) -> dict:
         "unread_notifications": visible_notifications(trader).filter(read_at__isnull=True).count(),
         "assist": assist.state(trader),
         "streak": streak(trader),
+        "frame": honor_frame(trader),
     }
 
 
@@ -249,7 +251,7 @@ def position(pos: Position | None, question: Question) -> dict | None:
 def author(trader: Trader | None) -> dict:
     if trader is None:
         return {"display_name": "Команда", "photo_url": None, "resolved": 0, "disputes_lost": 0,
-                "resolved_by_participants": 0, "resolved_by_ai": 0}
+                "resolved_by_participants": 0, "resolved_by_ai": 0, "frame": None}
     markets = trader.created_questions.filter(parent__isnull=True)
     finished = markets.filter(status=Question.Status.RESOLVED)
     resolved = finished.filter(proposed_by_ai=False)
@@ -260,7 +262,8 @@ def author(trader: Trader | None) -> dict:
             "resolved": resolved.count(),
             "disputes_lost": markets.filter(creator_at_fault=True).count(),
             "resolved_by_participants": by_participants,
-            "resolved_by_ai": finished.filter(proposed_by_ai=True).exclude(disputes__upheld=True).distinct().count()}
+            "resolved_by_ai": finished.filter(proposed_by_ai=True).exclude(disputes__upheld=True).distinct().count(),
+            "frame": honor_frame(trader)}
 
 
 def resolution(question: Question, trader: Trader) -> dict | None:
