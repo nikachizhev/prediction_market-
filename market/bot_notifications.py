@@ -431,6 +431,15 @@ def honor_place(top, now: datetime | None = None):
                    now=now)
 
 
+def badge_awarded(badge) -> None:
+    """A new badge (spec E12.4): inbox and the bot under the `badges` switch; no market, it would show a side."""
+    from .badges import described, title
+    from .bot_resolution import app_button
+    enqueue(badge.trader, "badges", f"badge:{badge.trader_id}:{badge.kind}", "Новый значок:",
+            f"«{title(badge.kind)}» — {described(badge.kind)}.",
+            payload={"reply_markup": {"inline_keyboard": [[app_button("Мои значки", "profile")]]}})
+
+
 # --- 🔕 under a market notice (spec E6.3, phase 3d) ---------------------------------------------
 
 STALE_BUTTON = "Кнопка устарела."
