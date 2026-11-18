@@ -11,6 +11,7 @@ import {
   toMoney,
   tradeBlockReason,
 } from '../trade';
+import { tradeMessage } from '../grants';
 import { BottomSheet } from './BottomSheet';
 import { useToast } from './Toast';
 import { TradePanel } from './TradePanel';
@@ -110,7 +111,7 @@ export function useTradeSheet(handlers: TradeHandlers = {}): {
       }).then((outcome) => {
         if (outcome.ok) {
           tg.HapticFeedback.notification('success');
-          toast(acceptedMessage(side, amount, outcome.result.trade.shares));
+          toast(tradeMessage(acceptedMessage(side, amount, outcome.result.trade.shares), outcome.result.granted));
         } else {
           tg.HapticFeedback.notification('error');
           toast(outcome.error.message, 'error');
