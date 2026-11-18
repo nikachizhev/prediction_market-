@@ -91,10 +91,8 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Economy (spec E5). The only place these numbers live; screens read them from the API.
 START_BALANCE = 1000            # starter pack, once per Telegram ID
-# First open of the day (Moscow date). Spec E12.1: the bonus grows with the run of consecutive days;
-# past the end of the table the last value repeats, a missed day starts the run over.
-DAILY_BONUS_STREAK = (20, 25, 30, 35, 40, 45, 50)
-DAILY_BONUS = DAILY_BONUS_STREAK[0]  # the first day of a run; legacy name
+# First open of the day (Moscow date): flat, the run of days pays for forecasts instead (spec E12.1, T56).
+DAILY_BONUS = 20
 INSURANCE_AMOUNT = 200          # once a week if balance < threshold and no open positions
 INSURANCE_THRESHOLD = 50
 INSURANCE_PERIOD_DAYS = 7

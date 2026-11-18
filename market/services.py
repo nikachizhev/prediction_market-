@@ -249,6 +249,7 @@ def buy(trader: Trader, question: Question, side: str, amount: Decimal | float |
     pos.save()
     trader.save(update_fields=["balance"])
     _record(trader, LedgerEntry.Kind.BUY, -q["cost"], question)
+    _grant_forecast_bonus(trader, trade)
     from .subscriptions import price_changed
     price_changed(question)
     grant_referral_reward(trader)
@@ -644,21 +645,37 @@ def profit(trader: Trader, feed_only: bool = False) -> Decimal:
     return total - chat_entries - portfolio_value(trader, chats=True) - chat_locked
 
 
-def daily_bonus_for(streak_day: int) -> Decimal:
-    """The daily bonus on the given day of a run (spec E12.1): the table in settings, its last value repeats."""
-    table = settings.DAILY_BONUS_STREAK
-    return Decimal(table[min(max(streak_day, 1), len(table)) - 1])
+def _moscow_day(now=None):
+    from zoneinfo import ZoneInfo
+    return timezone.localtime(now or timezone.now(), ZoneInfo("Europe/Moscow")).date()
 
 
-def daily_streak(trader: Trader, day) -> int:
-    """Consecutive Moscow days with a daily-bonus record, ending on `day`; 0 if there is none that day.
-
-    The starter-pack day has a zero record (`skip_daily_reward_today`), so it is the first day of the run.
-    """
-    from datetime import timedelta
+@transaction.atomic
+def claim_daily_reward(trader):
+    """The first open of the day (Moscow): a flat bonus, whatever the run of days (spec E12.1, T56)."""
     from .models import DailyReward
+    trader = Trader.objects.select_for_update().get(pk=trader.pk)
+    reward, created = DailyReward.objects.get_or_create(
+        trader=trader, day=_moscow_day(), defaults={"coins": Decimal(settings.DAILY_BONUS)})
+    if created:
+        _credit(trader, reward.coins, LedgerEntry.Kind.DAILY)
+    return reward if created else None
+
+
+# --- «Серия прогнозов» (spec E12.1, T56) ---------------------------------------------------------
+
+def forecast_bonus_for(streak_day: int) -> Decimal:
+    """The forecast bonus on the given day of a run: the table in settings, its last value repeats."""
+    table = settings.FORECAST_BONUS_STREAK
+    return Decimal(table[min(max(streak_day, 1), len(table)) - 1]).quantize(CENT)
+
+
+def forecast_streak(trader: Trader, day) -> int:
+    """Consecutive Moscow days with a forecast bonus, ending on `day`; 0 if there is none that day."""
+    from datetime import timedelta
+    from .models import ForecastBonus
     streak = 0
-    days = DailyReward.objects.filter(trader=trader, day__lte=day).order_by("-day").values_list("day", flat=True)
+    days = ForecastBonus.objects.filter(trader=trader, day__lte=day).order_by("-day").values_list("day", flat=True)
     for recorded in days[:1000]:
         if recorded != day - timedelta(days=streak):
             break
@@ -666,30 +683,53 @@ def daily_streak(trader: Trader, day) -> int:
     return streak
 
 
-def daily_streak_state(trader: Trader) -> dict:
-    """{'days': the run including today (or the live run ending yesterday), 'tomorrow': the next day's bonus}."""
+def forecast_streak_state(trader: Trader) -> dict:
+    """{'days': the run including today (or the live run ending yesterday), 'tomorrow': the next forecast's bonus}.
+
+    A day without a forecast breaks the run; opening the app without one does not extend it.
+    """
     from datetime import timedelta
-    from zoneinfo import ZoneInfo
-    today = timezone.localdate(timezone=ZoneInfo("Europe/Moscow"))
-    days = daily_streak(trader, today) or daily_streak(trader, today - timedelta(days=1))
-    return {"days": days, "tomorrow": daily_bonus_for(days + 1)}
+    today = _moscow_day()
+    days = forecast_streak(trader, today) or forecast_streak(trader, today - timedelta(days=1))
+    return {"days": days, "tomorrow": forecast_bonus_for(days + 1)}
 
 
-@transaction.atomic
-def claim_daily_reward(trader):
-    """The first open of the day (Moscow): a bonus that grows with the run of consecutive days (spec E12.1)."""
+def forecast_bonus_of(trade: Trade):
+    """The forecast bonus a purchase earned, if any: a repeated request finds the same one."""
+    from .models import ForecastBonus
+    return ForecastBonus.objects.filter(trade=trade).first()
+
+
+def forecast_grant(bonus) -> dict:
+    """What the purchase response says about its bonus: the amount, the day of the run, the next day's bonus."""
+    return {"amount": bonus.amount, "streak": bonus.streak, "tomorrow": forecast_bonus_for(bonus.streak + 1)}
+
+
+def _grant_forecast_bonus(trader: Trader, trade: Trade):
+    """Inside `buy`, with the trader locked: the first purchase of the Moscow day costing at least
+    FORECAST_BONUS_MIN_TRADE (fee included) earns the bonus of its day of the run. Credited after the trade,
+    so it never widens that trade's limits; a bonus, so `profit` leaves it out."""
     from datetime import timedelta
-    from zoneinfo import ZoneInfo
-    from django.utils import timezone
-    from .models import DailyReward
-    trader = Trader.objects.select_for_update().get(pk=trader.pk)
-    day = timezone.localdate(timezone=ZoneInfo("Europe/Moscow"))
-    streak_day = daily_streak(trader, day - timedelta(days=1)) + 1
-    reward, created = DailyReward.objects.get_or_create(
-        trader=trader, day=day, defaults={"coins": daily_bonus_for(streak_day)})
-    if created:
-        _credit(trader, reward.coins, LedgerEntry.Kind.DAILY)
-    return reward if created else None
+    from django.db import IntegrityError
+    from .events import FORECAST_BONUS, log_event
+    from .models import ForecastBonus
+    if trade.cost < Decimal(settings.FORECAST_BONUS_MIN_TRADE):
+        return None
+    day = _moscow_day()
+    if ForecastBonus.objects.filter(trader=trader, day=day).exists():
+        return None
+    streak = forecast_streak(trader, day - timedelta(days=1)) + 1
+    amount = forecast_bonus_for(streak)
+    try:
+        with transaction.atomic():
+            bonus = ForecastBonus.objects.create(trader=trader, day=day, streak=streak, amount=amount, trade=trade)
+    except IntegrityError:  # the unique day guards against a race the trader lock somehow missed
+        return None
+    trader.balance += amount
+    trader.save(update_fields=["balance"])
+    _record(trader, LedgerEntry.Kind.FORECAST, amount)
+    log_event(trader, FORECAST_BONUS, {"amount": str(amount), "streak": streak})
+    return bonus
 
 
 def skip_daily_reward_today(trader: Trader) -> None:

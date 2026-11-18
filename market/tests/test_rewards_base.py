@@ -66,8 +66,9 @@ def test_badges_are_a_bot_notification_kind_with_the_usual_switch():
 
 
 def test_reward_parameters_live_in_settings():
-    table = settings.DAILY_BONUS_STREAK
-    assert table == (20, 25, 30, 35, 40, 45, 50) and settings.DAILY_BONUS == table[0]
+    assert settings.DAILY_BONUS == 20 and not hasattr(settings, "DAILY_BONUS_STREAK")  # T56: flat again
+    table = settings.FORECAST_BONUS_STREAK
+    assert table == (5, 10, 15, 20, 25, 30) and settings.FORECAST_BONUS_MIN_TRADE == 10
     assert list(table) == sorted(table)
     assert settings.HONOR_TOP == 3 and settings.HONOR_MIN_RESOLVED == 1  # 10.11.2026: 1 at the start
     assert settings.BADGE_PROPHET_STREAK == settings.BADGE_OPTIMIST_STREAK == 5

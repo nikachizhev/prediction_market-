@@ -45,7 +45,7 @@ export interface Me {
   assist?: AssistState;
   /** Quiet mode (phase 3d): the bot sends only results with payouts and resolution steps; missing on an older server. */
   notify_quiet?: boolean;
-  /** Run of daily bonuses (phase 3f); missing on an older server. */
+  /** Run of days with a forecast (phase 3f, T56); missing on an older server. */
   streak?: Streak;
 }
 
@@ -196,6 +196,8 @@ export interface TradeResult {
   balance: Money;
   market: MarketDetail;
   trade: { side: Side; shares: string; cost: Money; fee: Money };
+  /** Purchase only (T56): the forecast bonus of the first purchase of the day; a repeated request returns it again. */
+  granted?: Grant;
 }
 
 export interface LedgerEntry {
@@ -207,19 +209,20 @@ export interface LedgerEntry {
 }
 
 export interface Grant {
-  kind: 'starter' | 'daily' | 'insurance';
+  /** `forecast` comes only with a purchase (T56); the others with POST /api/session. */
+  kind: 'starter' | 'daily' | 'insurance' | 'forecast';
   amount: Money;
-  /** Daily bonus only (phase 3f): which day of the run this is; missing on an older server. */
+  /** Forecast bonus only (T56): which day of the run of forecasts this is. */
   streak?: number;
-  /** Daily bonus only (phase 3f): tomorrow's bonus; missing on an older server. */
+  /** Forecast bonus only (T56): the bonus for tomorrow's forecast. */
   tomorrow?: Money;
 }
 
-/** Run of daily bonuses (phase 3f, spec E12.1). */
+/** Run of days with a forecast (phase 3f, spec E12.1, T56). */
 export interface Streak {
-  /** Days in a row with the daily bonus, today included; the starter-pack day is the first. */
+  /** Days in a row with a purchase of 10+ coins: today included, or the live run up to yesterday. */
   days: number;
-  /** The bonus for the next day of the run. */
+  /** The bonus for the next forecast (5, 10, … 30). */
   tomorrow: Money;
 }
 
