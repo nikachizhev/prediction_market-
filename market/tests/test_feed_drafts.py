@@ -219,6 +219,14 @@ def test_one_request_a_day_even_after_a_failure():
     assert count == 1 and post.call_count == 1
 
 
+@pytest.fixture
+def keep_connection():
+    """The worker loop closes stale connections; inside a test transaction on PostgreSQL that kills it."""
+    with patch("market.management.commands.run_premoderation.close_old_connections"):
+        yield
+
+
+@pytest.mark.usefixtures("keep_connection")
 def test_run_premoderation_survives_a_failing_step():
     with patch("market.feed_drafts.tick", side_effect=RuntimeError("boom")):
         out = StringIO()
@@ -226,6 +234,7 @@ def test_run_premoderation_survives_a_failing_step():
     assert "feed drafts: error" in out.getvalue()
 
 
+@pytest.mark.usefixtures("keep_connection")
 def test_run_premoderation_makes_the_drafts():
     with http(message([item(0)])):
         call_command("run_premoderation", "--once", stdout=StringIO())
