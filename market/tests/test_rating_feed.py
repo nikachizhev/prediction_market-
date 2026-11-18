@@ -140,11 +140,11 @@ def test_rating_api_tells_how_many_days_the_week_has_left(client):
 
 
 @pytest.mark.usefixtures("bot_token")
-def test_brag_route_exists_but_waits_for_t49(client):
+def test_brag_route_exists(client):
     api = Api(client, 1001, first_name="Аня")
     api.post("session")
-    code, _ = api.post("markets/1/brag")
-    assert code == 501
+    code, _ = api.post("markets/999999/brag")
+    assert code == 404  # T49: the route works; an unknown market is 404
 
 
 def test_worker_calls_badges_and_honor(monkeypatch):

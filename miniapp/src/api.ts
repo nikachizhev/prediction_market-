@@ -171,6 +171,17 @@ export interface MarketDetail extends MarketCard {
   resolution: Resolution | null;
   /** The bell of the market card (phase 3d); missing on an older server. */
   notify_level?: NotifyLevel;
+  /** «Карточка-хвастовство» (T49): finished with an outcome, not a chat's market, my net result > 0. */
+  can_brag?: boolean;
+  /** Finished market only (T49): up to 3 open markets of the general feed, «Сейчас открыто». */
+  open_now?: MarketCard[];
+}
+
+/** POST /markets/{id}/brag (T49); a 503 carries `text` too, for the t.me/share fallback. */
+export interface BragResult {
+  prepared_message_id: string;
+  /** «Угадал с шансом 12%, +340 монет» and the question, without the link. */
+  text: string;
 }
 
 export interface TopMove {
@@ -472,11 +483,14 @@ export interface CreateMarketData {
 
 export class ApiError extends Error {
   readonly status: number;
+  /** The error's JSON body, e.g. the brag card's fallback `text` with a 503 (T49). */
+  readonly data: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, data: unknown = null) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -516,7 +530,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
       data && typeof data === 'object' && 'error' in data && typeof data.error === 'string'
         ? data.error
         : 'Что-то пошло не так. Попробуйте ещё раз.';
-    throw new ApiError(response.status, error);
+    throw new ApiError(response.status, error, data);
   }
   return data as T;
 }
@@ -638,6 +652,9 @@ export const api = {
 
   /** Prepared message for Telegram.WebApp.shareMessage; 503 when Telegram is unavailable. */
   shareMarket: (id: number) => request<{ prepared_message_id: string }>('POST', `/markets/${id}/share`),
+
+  /** «Карточка-хвастовство» (T49): 400 — nothing to brag about, 503 — Telegram is unavailable (`text` in the body). */
+  brag: (id: number) => request<BragResult>('POST', `/markets/${id}/brag`),
 
   categories: () => request<Category[]>('GET', '/categories'),
 

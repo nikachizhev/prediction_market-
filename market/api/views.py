@@ -383,9 +383,29 @@ def create_market(request):
             "bot_notified": bot_notified}
 
 
+OPEN_NOW = 3  # «Сейчас открыто» on a finished market (spec E12.5)
+
+
 @endpoint("GET")
 def market(request, pk):
-    return s.detail(get_market(request.trader, pk), request.trader)
+    trader = request.trader
+    question = get_market(trader, pk)
+    data = s.detail(question, trader)
+    if not question.parent_id and question.status in (Question.Status.RESOLVED, Question.Status.ANNULLED):
+        # Who came by a brag card's link finds a finished market: offer open markets of the general feed.
+        from ..recommendations import exclude_dismissed
+        now = timezone.now()
+        open_now = (exclude_dismissed(feed_markets(trader), trader)
+                    .filter(Q(deadline__isnull=True) | Q(deadline__gt=now), status=Question.Status.OPEN)
+                    .exclude(pk=question.pk)
+                    .exclude(creator=trader)
+                    .annotate(recent=Count("trades", filter=Q(trades__created_at__gte=now - timedelta(days=1))))
+                    .order_by("-recent", "-created_at", "-id")[:OPEN_NOW])
+        items = list(open_now)
+        sides = s.my_sides(trader, [q.pk for q in items])
+        starred = s.starred_ids(trader)
+        data["open_now"] = [s.card(q, starred=starred, now=now, my_side=sides.get(q.pk), trader=trader) for q in items]
+    return data
 
 
 @endpoint("GET")

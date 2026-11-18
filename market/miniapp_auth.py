@@ -93,15 +93,16 @@ def _new_referral_code() -> str:
 
 
 def _referrer(start_param: str) -> Trader | None:
-    """`ref_<code>`, a market link `ref_<code>-m<id>` or a challenge's `ch_<code>`; a plain `m<id>` has no inviter."""
+    """`ref_<code>`, a market link `ref_<code>-m<id>`, a brag card's `ref_<code>-b<id>` (spec E12.5)
+    or a challenge's `ch_<code>`; a plain `m<id>` has no inviter."""
     if start_param.startswith("ch_"):
         from .models import Challenge
         challenge = Challenge.objects.select_related("author").filter(code=start_param[3:]).first()
         return challenge.author if challenge else None
     if not start_param.startswith("ref_"):
         return None
-    code, sep, market = start_param[4:].partition("-m")
-    if not code or (sep and not market.isdigit()):
+    code, sep, target = start_param[4:].partition("-")
+    if not code or (sep and not (target[:1] in ("m", "b") and target[1:].isdigit())):
         return None
     return Trader.objects.filter(referral_code=code).first()
 
@@ -116,6 +117,23 @@ def broadcast_from_start_param(start_param: str) -> tuple[str, int | None] | Non
     if not match:
         return None
     return match.group(1), int(match.group(2)) if match.group(2) else None
+
+
+def brag_market(start_param: str) -> int | None:
+    """The market of a brag card's link `ref_<code>-b<id>`; None for any other start_param."""
+    if not start_param.startswith("ref_"):
+        return None
+    code, sep, target = start_param[4:].partition("-")
+    if not code or not sep or target[:1] != "b" or not target[1:].isdigit():
+        return None
+    return int(target[1:]) or None
+
+
+def _log_brag_open(trader: Trader, session: TelegramSession, created: bool) -> None:
+    market = brag_market(session.start_param)
+    if market is not None:
+        from .events import BRAG_OPEN, log_event
+        log_event(trader, BRAG_OPEN, {"market": market, "new": created})
 
 
 def get_or_create_trader(session: TelegramSession) -> tuple[Trader, bool]:
@@ -179,6 +197,7 @@ def authenticate(request, *, create: bool = False) -> tuple[Trader, TelegramSess
     for attempt in range(3):
         try:
             trader, created = get_or_create_trader(session)
+            _log_brag_open(trader, session, created)
             return trader, session, created
         except OperationalError:
             # Two simultaneous first opens can deadlock in PostgreSQL; the retry finds the account.

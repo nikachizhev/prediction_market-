@@ -292,6 +292,11 @@ def _submarket_detail(sub: Question, trader: Trader, *, now: datetime) -> dict:
     return data
 
 
+def _can_brag(question: Question, trader: Trader) -> bool:
+    from ..share import can_brag
+    return can_brag(trader, question)
+
+
 def detail(question: Question, trader: Trader) -> dict:
     from .. import services
     now = timezone.now()
@@ -316,6 +321,8 @@ def detail(question: Question, trader: Trader) -> dict:
         "resolution": resolution(question, trader),
         "top_moves": top_moves(question),
         "notify_level": notify_levels.level(trader, question),
+        # Only about me: whether my own win can be shared (spec E12.5); nobody else's side shows here.
+        "can_brag": _can_brag(question, trader),
     })
     if is_creator and question.ai_check:
         data["ai_check"], data["ai_source"] = True, question.ai_source
