@@ -119,9 +119,35 @@ ngrok http --url=<ваш-домен>.ngrok-free.dev 8000
 
 **Отдельный бот жалоб.** Команда `manage.py run_moderation_bot`, отдельные `MODERATION_BOT_TOKEN` и `MODERATION_ADMIN_IDS` в `.env`. Все жалобы доставляются разрешённым администраторам, решения доступны в личном чате и сохраняются в истории. Инструкция настройки, правила решений и запуск на сервере — [docs/moderation-bot.md](docs/moderation-bot.md). Создавать бота и запускать его нужно отдельно; существующий пользовательский токен не использовать.
 
-## Деплой на сервер
+## Выкатка через GitLab
 
-Продакшен работает на VPS с Ubuntu 26.04. Caddy выпускает HTTPS-сертификат и проксирует запросы в gunicorn, Postgres запущен в Docker, бот и фоновый воркер — сервисы systemd. Все файлы лежат в `deploy/`, код сервер берёт из ветки `main` на GitHub.
+Проект выкатывается в GitLab Т‑Образования: `https://gitlab.t-education.com/spbu-mkn/guess`, ветка `main`. GitLab открывается только из сети Т‑Образования (или через VPN).
+
+```bash
+git remote add spirit https://gitlab.t-education.com/spbu-mkn/guess.git   # один раз
+git push spirit main
+```
+
+Пайплайн описан в `.gitlab-ci.yml` и запускается на `main`, в merge request и кнопкой **Build → Pipelines → Run pipeline**. Он собирает Mini App (`npm ci`, vitest, `npm run build`), проверяет бэкенд (`manage.py check`, отсутствие несозданных миграций, pytest на SQLite и на PostgreSQL 17) и выполняет `collectstatic`. Готовые `miniapp/dist/` и `staticfiles/` сохраняются как artifacts задач `miniapp:build` и `backend:static`. Секреты пайплайну не нужны; этап выкладки появится, когда будет выбрано окружение, а его секреты задаются в **Settings → CI/CD → Variables**.
+
+Те же проверки локально (Windows — `.\.venv\Scripts\python.exe` вместо `.venv/bin/python`):
+
+```bash
+.venv/bin/python manage.py check
+.venv/bin/python manage.py makemigrations --check --dry-run --settings=config.test_settings
+.venv/bin/python -m pytest --ds=config.test_settings -q
+cd miniapp
+npm ci
+npm test -- --run
+npm run build
+cd ..
+```
+
+Если пайплайн висит в `pending`, у проекта нет подходящего раннера: **Settings → CI/CD → Runners** — нужен включённый instance- или group-раннер в статусе online с исполнителем docker.
+
+### Старый сервер (VPS)
+
+Раньше продакшен работал на VPS с Ubuntu 26.04 и обновлялся отсюда; теперь выкатка идёт через GitLab, а инструкция ниже нужна, только если сервер понадобится снова. Caddy выпускает HTTPS-сертификат и проксирует запросы в gunicorn, Postgres запущен в Docker, бот и фоновый воркер — сервисы systemd. Все файлы лежат в `deploy/`, код сервер берёт из ветки `main` на GitHub.
 
 Первая настройка (на сервере, под root). Вместо `<host>` подставьте имя сервера: подойдёт бесплатное `<ip-через-дефисы>.sslip.io`, например `91-108-241-25.sslip.io`.
 

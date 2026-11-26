@@ -1,0 +1,129 @@
+# CI for the prediction market (Django backend + Telegram Mini App).
+# Builds and checks only. Releases go through GitLab; the deploy stage is added once the target
+# environment is known (deploy/ holds the old VPS scripts, which this pipeline does not use).
+#
+# Jobs:
+#   miniapp:build          vitest + tsc + vite build  -> artifact miniapp/dist (served by Django at /app/)
+#   backend:check          manage.py check, migration check, pytest on in-memory SQLite
+#   backend:test-postgres  pytest on PostgreSQL 17 (row-lock tests that SQLite skips) + ffmpeg chart tests
+#   backend:static         collectstatic as on the server  -> artifact staticfiles/
+#
+# Tool versions follow the project: Python 3.12 (CLAUDE.md, deploy/observability/Dockerfile),
+# PostgreSQL 17 (compose.yaml), Node 24 with npm ci from miniapp/package-lock.json.
+# No secrets are needed: tests mock Telegram and the LLM, settings fall back to dev defaults.
+
+workflow:
+  rules:
+    # Merge request pipelines.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    # A branch with an open MR already gets the MR pipeline above: no duplicate branch pipeline.
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    # Pushes to main.
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    # Manual "Run pipeline" from Build -> Pipelines.
+    - if: $CI_PIPELINE_SOURCE == "web"
+
+stages:
+  - test
+  - build
+
+variables:
+  PYTHON_IMAGE: "python:3.12.16-slim-trixie"
+  NODE_IMAGE: "node:24.22.2-slim"
+  POSTGRES_IMAGE: "postgres:17"
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  PIP_DISABLE_PIP_VERSION_CHECK: "1"
+  npm_config_cache: "$CI_PROJECT_DIR/.cache/npm"
+  PYTHONUNBUFFERED: "1"
+  # The repository has no .env in CI; keep the defaults of config/settings.py explicit.
+  DJANGO_DEBUG: "1"
+
+default:
+  interruptible: true
+
+.python:
+  image: $PYTHON_IMAGE
+  cache:
+    key:
+      prefix: pip-py312
+      files: [requirements.txt]
+    paths: [.cache/pip]
+  before_script:
+    - python --version
+    - python -m pip install -r requirements.txt
+    - python -m pip freeze
+
+miniapp:build:
+  stage: build
+  image: $NODE_IMAGE
+  needs: []
+  cache:
+    key:
+      prefix: npm
+      files: [miniapp/package-lock.json]
+    paths: [.cache/npm]
+  script:
+    - node --version && npm --version
+    - cd miniapp
+    - npm ci --no-audit --no-fund
+    - npm test -- --run
+    # "build" runs tsc --noEmit, then vite build into miniapp/dist.
+    - npm run build
+  artifacts:
+    name: "miniapp-dist-$CI_COMMIT_SHORT_SHA"
+    paths: [miniapp/dist/]
+    expire_in: 30 days
+
+backend:check:
+  extends: .python
+  stage: test
+  needs: []
+  script:
+    - python manage.py check
+    - python manage.py makemigrations --check --dry-run --settings=config.test_settings
+    - python -m pytest --ds=config.test_settings -q -p no:cacheprovider --junitxml=report-sqlite.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report-sqlite.xml
+    expire_in: 7 days
+
+backend:test-postgres:
+  extends: .python
+  stage: test
+  needs: []
+  services:
+    - name: $POSTGRES_IMAGE
+      alias: postgres
+  variables:
+    POSTGRES_DB: prediction_market
+    POSTGRES_USER: prediction_market
+    POSTGRES_PASSWORD: ci-only-password
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+  before_script:
+    # Production has ffmpeg for the bot's chart animation; its tests are skipped without it.
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends ffmpeg >/dev/null
+    - !reference [.python, before_script]
+  script:
+    - python -m pytest --ds=config.postgres_test_settings -q -p no:cacheprovider --junitxml=report-postgres.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report-postgres.xml
+    expire_in: 7 days
+
+backend:static:
+  extends: .python
+  stage: build
+  needs: []
+  variables:
+    # As on the server (deploy/setup-server.sh): production settings.
+    DJANGO_DEBUG: "0"
+  script:
+    - python manage.py collectstatic --noinput -v 0
+  artifacts:
+    name: "staticfiles-$CI_COMMIT_SHORT_SHA"
+    paths: [staticfiles/]
+    expire_in: 30 days

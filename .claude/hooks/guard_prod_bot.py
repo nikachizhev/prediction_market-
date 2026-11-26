@@ -16,6 +16,6 @@ if re.search(r"manage\.py\s+(setup_bot|run_telegram_bot)\b", command) and not re
         "permissionDecisionReason": (
             "Локально setup_bot и run_telegram_bot не запускаем: токен в .env — боевой. setup_bot перепишет "
             "кнопку меню у всех пользователей на локальный SITE_URL, а второй бот даст «Conflict» с прод-ботом. "
-            "Запускай на сервере через ssh (см. CLAUDE.md, «Сервер (прод)») или заведи отдельного тестового бота."
+            "Запускай на сервере через ssh (см. CLAUDE.md, «Старый сервер (VPS)»; только по явной просьбе пользователя) или заведи отдельного тестового бота."
         ),
     }}, ensure_ascii=False))
