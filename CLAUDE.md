@@ -72,27 +72,30 @@ docker compose up -d --wait                                  # PostgreSQL
 - Новый код покрывается тестами. Обязательно — деньги (сервис, лимиты, комиссия, выплаты, споры) и авторизация.
 - В репозитории работают и с Windows: команды и пути в README должны оставаться рабочими.
 
-## Сервер (прод)
+## Выкатка — через GitLab
 
-- `root@91.108.241.25`, вход по SSH-ключу. Сайт и Mini App: `https://91-108-241-25.sslip.io` (`/app/` — Mini App), TLS даёт Caddy (`deploy/Caddyfile`).
-- Старый сайт на проде закрыт (10.11.2026): при `DJANGO_DEBUG=0` маршруты `market/urls.py`, `/abmock/` и `/sources/` не подключаются и отвечают 404, `/` ведёт в бота. Флаг — `LEGACY_SITE_ENABLED` (`config/settings.py`, `config/urls.py`); локально и в тестах старый сайт включён.
-- Код — `/opt/prediction_market/app`, ветка **`main`**, владелец пользователь `pm`; venv — `/opt/prediction_market/venv`; `.env` сервера лежит там же и в git не попадает.
-- Сервисы systemd (`deploy/systemd/`): `pm-db` (PostgreSQL в docker compose), `pm-web` (gunicorn), `pm-worker` (`run_worker`), `pm-bot` (`run_telegram_bot`, long polling).
-- **Обновить прод** (после пуша в `main`): `ssh root@91.108.241.25 bash /opt/prediction_market/app/deploy/update.sh` — pull, `npm ci` + сборка Mini App, зависимости, миграции, collectstatic, рестарт всех сервисов.
-- После изменений в `setup_bot` (кнопка меню, команды бота) — ещё `ssh root@91.108.241.25 "cd /opt/prediction_market/app && sudo -u pm /opt/prediction_market/venv/bin/python manage.py setup_bot"`.
-- Логи: `ssh root@91.108.241.25 journalctl -u pm-bot -u pm-worker -u pm-web -n 100 --no-pager`.
-- Git на сервере запускать от `pm` (`sudo -u pm git ...`), иначе «dubious ownership».
-- На сервере нужен ffmpeg (анимация графика в боте) — ставится `apt-get install -y ffmpeg`, `setup-server.sh` его не ставит.
-- **Бот один на токен.** Прод-бот уже опрашивает Telegram — локальный `run_telegram_bot` с тем же токеном даст «Conflict» и будет делить апдейты. Для локальной разработки — отдельный тестовый бот.
+С 26.11.2026 проект выкатываем в **GitLab Т‑Образования**, а не на VPS: remote **`spirit`** → `https://gitlab.t-education.com/spbu-mkn/guess.git`, ветка **`main`**.
+
+- Пайплайн — `.gitlab-ci.yml`: сборка Mini App (`miniapp/dist` → artifact), `manage.py check` и проверка миграций, pytest на SQLite и на PostgreSQL 17, `collectstatic` (`staticfiles/` → artifact). Запускается в merge request, на `main` и кнопкой **Run pipeline**. Секреты ему не нужны.
+- Этапа выкладки в пайплайне пока нет — добавим, когда станет известно целевое окружение в GitLab. Секреты для него — только в **Settings → CI/CD → Variables** (Masked + Protected), не в репозитории.
+- Задачи CI идут в Docker-образах `python:3.12.16-slim-trixie`, `node:24.22.2-slim`, `postgres:17`. Новая системная зависимость (как ffmpeg) — ставится в задаче CI, а не на сервере.
+- GitLab доступен только из сети Т‑Образования: из среды агента `git push spirit` и `git ls-remote spirit` падают с ошибкой TLS. Тогда пуш и проверку пайплайна в **Build → Pipelines** делает пользователь.
+- Выкатить = запушить `main` (или ветку с MR) в `spirit` и дождаться зелёного пайплайна. Пушить в `spirit` — только по явной просьбе пользователя (скилл `/deploy`).
+- Старый сайт закрыт вне DEBUG (10.11.2026): при `DJANGO_DEBUG=0` маршруты `market/urls.py`, `/abmock/` и `/sources/` не подключаются и отвечают 404, `/` ведёт в бота. Флаг — `LEGACY_SITE_ENABLED` (`config/settings.py`, `config/urls.py`); локально и в тестах старый сайт включён.
+
+### Старый сервер (VPS) — больше не обновляем
+
+- `root@91.108.241.25` (`https://91-108-241-25.sslip.io`), код в `/opt/prediction_market/app` берётся из GitHub (`origin/main`) скриптом `deploy/update.sh`, сервисы — `deploy/systemd/`. Скрипты в `deploy/` пока лежат в коде, но выкатка идёт не через них.
+- `update.sh`, `setup_bot` и прочие команды на сервере по SSH — **только по явной просьбе пользователя**, сам не предлагай.
+- **Бот один на токен.** Пока на сервере работает `pm-bot`, локальный `run_telegram_bot` с тем же токеном даст «Conflict» и будет делить апдейты. Для локальной разработки — отдельный тестовый бот.
 - **Не запускай `setup_bot` локально с прод-токеном**: он перепишет кнопку меню бота на локальный `SITE_URL` (ngrok) у всех пользователей.
-- Пушить и обновлять прод — только по явной просьбе пользователя.
 
 ## Git
 
-- Интеграционная ветка — **`main`** (с 28.10.2026, так договорились с командой). Команда вливает свои ветки в `main` через PR на GitHub; прод обновляется из `main`.
+- Интеграционная ветка — **`main`** (с 28.10.2026, так договорились с командой). Команда вливает свои ветки в `main` через PR на GitHub (`origin`); выкатка — пуш `main` в GitLab (`spirit`), см. «Выкатка».
 - Ветка `miniapp` заморожена на `8fabaa9` (слияние 28.10.2026) — новых коммитов в неё не делаем.
 - Задачи — в ветках `<эпик>-<коротко>` от свежего `main` (например `e9-assist`): сначала `git pull --ff-only` на `main`. Готовую ветку с зелёными тестами сливаем в `main` через `git merge --no-ff`.
-- Пушить в `origin/main` — только по явной просьбе пользователя. Перед пушем подтяни `origin/main`: команда могла что-то влить. Конфликты — особенно одинаковые номера миграций — решаем до пуша: `makemigrations --check`, у `market` один лист миграций.
+- Пушить в `origin/main` и `spirit/main` — только по явной просьбе пользователя. Перед пушем подтяни `origin/main` и `spirit/main`: команда могла что-то влить. Конфликты — особенно одинаковые номера миграций — решаем до пуша: `makemigrations --check`, у `market` один лист миграций.
 - Сообщения коммитов — коротко, по-английски, в повелительном наклонении.
 - **Никаких строк `Co-Authored-By` и подписей «Generated with Claude Code»** ни в коммитах, ни в PR — требование пользователя.
 - Не коммить `.env`, базы, архивы и сборки фронтенда.
