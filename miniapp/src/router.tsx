@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { createBrowserRouter, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { createBrowserRouter, Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Backdrop } from './components/Backdrop';
 import { look } from './look';
 import { BalancePill } from './components/BalancePill';
@@ -28,6 +28,24 @@ import {
 } from './screens/screens';
 
 const TAB_PATHS = new Set(['/', '/mine', '/create', '/rating', '/profile']);
+const website = window.location.pathname.startsWith('/web/');
+
+function WebsiteHeader() {
+  return (
+    <header className="web-header">
+      <div className="web-header-inner">
+        <Link to="/" className="web-brand">Рынок прогнозов</Link>
+        <nav className="web-nav" aria-label="Разделы сайта">
+          <NavLink to="/" end>Рынки</NavLink>
+          <NavLink to="/mine">Мои прогнозы</NavLink>
+          <NavLink to="/rating">Рейтинг</NavLink>
+          <NavLink to="/profile">Профиль</NavLink>
+        </nav>
+        <Link to="/create" className="web-create">＋ Создать рынок</Link>
+      </div>
+    </header>
+  );
+}
 
 /** Shows Telegram's system back button on nested screens; the tab bar on top-level ones. */
 function Layout() {
@@ -63,14 +81,15 @@ function Layout() {
   }
 
   return (
-    <div className="app">
+    <div className={website ? 'app website' : 'app'}>
       {look === 'oracle' && <Backdrop />}
+      {website && <WebsiteHeader />}
       <SessionGate>
         <main className="app-main">
           <Outlet />
         </main>
       </SessionGate>
-      {!nested && <TabBar />}
+      {!website && !nested && <TabBar />}
     </div>
   );
 }
@@ -163,5 +182,5 @@ export const router = createBrowserRouter(
       ],
     },
   ],
-  { basename: '/app' },
+  { basename: website ? '/web' : '/app' },
 );

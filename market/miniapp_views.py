@@ -2,13 +2,25 @@
 from pathlib import Path
 
 from django.conf import settings
+from django.contrib.auth.decorators import login_required
 from django.http import FileResponse, Http404, HttpResponse
 from django.views.decorators.clickjacking import xframe_options_exempt
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.static import serve
 
 
 @xframe_options_exempt  # Telegram Web opens Mini Apps in an iframe
 def miniapp(request, path=""):
+    return _serve_app(request, path)
+
+
+@login_required
+@ensure_csrf_cookie
+def website(request, path=""):
+    return _serve_app(request, path)
+
+
+def _serve_app(request, path):
     root = Path(settings.MINIAPP_DIST)
     index = root / "index.html"
     if not index.exists():
