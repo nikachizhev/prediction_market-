@@ -4,7 +4,7 @@ from django.shortcuts import redirect
 from django.urls import include, path, re_path
 from django.views.static import serve
 
-from market.miniapp_views import miniapp
+from market.miniapp_views import miniapp, website
 from market.http_metrics import metrics_response
 
 
@@ -32,6 +32,8 @@ def build_urlpatterns(legacy: bool) -> list:
     ]
     if legacy:
         return patterns + [
+            path("", lambda request: redirect("website", path="")),
+            re_path(r"^web/(?P<path>.*)$", website, name="website"),
             path("abmock/", include("abmock.urls")),
             path("sources/", include("sources.urls")),
             path("", include("market.urls")),

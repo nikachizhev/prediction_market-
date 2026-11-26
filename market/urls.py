@@ -40,7 +40,7 @@ urlpatterns = [
     path("q/<int:pk>/finish/", question_views.finish_view, name="finish"),
     path("me/telegram/", connection, name="telegram"),
     path("register/", register, name="register"),
-    path("login/", auth_views.LoginView.as_view(template_name="market/auth.html"), name="login"),
+    path("login/", auth_views.LoginView.as_view(template_name="market/auth.html", next_page="/web/"), name="login"),
     path("password/reset/", ProjectPasswordResetView.as_view(
         template_name="market/password_reset_form.html",
         email_template_name="market/password_reset_email.txt",
