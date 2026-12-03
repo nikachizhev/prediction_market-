@@ -146,3 +146,34 @@ def test_telegram_session_does_not_use_environment_proxy(monkeypatch):
     http = session()
     env = http.merge_environment_settings('https://api.telegram.org/bottest/getMe', {}, None, None, None)
     assert env['proxies'] == {}
+
+
+@override_settings(TELEGRAM_BOT_TOKEN='test-token', TELEGRAM_PROXY='http://proxy.test:3128')
+def test_telegram_proxy_setting_routes_bot_api_through_proxy(monkeypatch):
+    from market.telegram_transport import session
+
+    monkeypatch.setenv('HTTPS_PROXY', 'http://unrelated.test:8080')
+    http = session()
+    env = http.merge_environment_settings('https://api.telegram.org/bottest/getMe', {}, None, None, None)
+    assert env['proxies'] == {'https': 'http://proxy.test:3128'}
+    resolved = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.0.2.9', 3128))]
+    with patch('socket.getaddrinfo', return_value=resolved), \
+         patch('urllib3.util.connection.create_connection', side_effect=socket.timeout()) as dial:
+        with pytest.raises(telegram.TelegramError) as error:
+            telegram.send(1, 'text')
+    # The socket goes to the proxy; the proxy itself dials Telegram.
+    assert dial.call_args.args[0] == ('proxy.test', 3128)
+    assert 'test-token' not in str(error.value)
+
+
+def test_session_is_rebuilt_when_telegram_proxy_changes(settings):
+    from market.telegram_transport import session
+
+    settings.TELEGRAM_PROXY = ''
+    direct = session()
+    assert direct.proxies == {}
+    settings.TELEGRAM_PROXY = 'http://proxy.test:3128'
+    proxied = session()
+    assert proxied is not direct
+    assert proxied.proxies == {'https': 'http://proxy.test:3128'}
+    assert session() is proxied

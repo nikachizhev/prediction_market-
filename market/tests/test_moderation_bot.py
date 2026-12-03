@@ -54,6 +54,18 @@ def test_private_transport_uses_own_token_and_hides_network_secrets():
     assert 'secret' not in str(error.value) and 'MODERATION-TEST' not in str(error.value)
 
 
+def test_moderation_transport_uses_telegram_proxy(settings):
+    response = Mock(ok=True)
+    response.json.return_value = {'ok': True, 'result': {'message_id': 1}}
+    with patch('market.moderation_bot.requests.post', return_value=response) as post:
+        bot.api('getMe')
+    assert post.call_args.kwargs['proxies'] == {}
+    settings.TELEGRAM_PROXY = 'http://proxy.test:3128'
+    with patch('market.moderation_bot.requests.post', return_value=response) as post:
+        bot.api('getMe')
+    assert post.call_args.kwargs['proxies'] == {'https': 'http://proxy.test:3128'}
+
+
 @pytest.mark.parametrize('token', ['', '111:PUBLIC-TEST'])
 def test_transport_cannot_use_public_token(settings, token):
     settings.MODERATION_BOT_TOKEN = token
