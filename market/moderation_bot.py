@@ -12,6 +12,7 @@ from django.utils import timezone
 from . import moderation
 from .models import MarketComplaint, ModerationAction, ModerationDelivery, ModerationPanel, ModerationContact, Question
 from .services import MarketError
+from .telegram_transport import proxies
 
 log = logging.getLogger(__name__)
 PAGE_SIZE = 5
@@ -30,7 +31,8 @@ def api(method: str, *, http_timeout=10, **data):
     if not token or token == settings.TELEGRAM_BOT_TOKEN:
         raise ModerationTelegramError("Настройте отдельный MODERATION_BOT_TOKEN.")
     try:
-        response = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=data, timeout=http_timeout)
+        response = requests.post(f"https://api.telegram.org/bot{token}/{method}", json=data, timeout=http_timeout,
+                                 proxies=proxies())
         result = response.json()
         if isinstance(result, dict) and method == 'editMessageText' and result.get('error_code') == 400:
             description = str(result.get('description', '')).lower()
