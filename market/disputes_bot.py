@@ -11,6 +11,7 @@ from django.utils import timezone
 from . import moderation, moderation_bot as bot
 from .models import Dispute, DisputeDelivery, Question
 from .services import MarketError, by_participant, evidence_deadline, has_evidence
+from .telegram_transport import proxies
 
 LABELS = {'yes': 'ДА', 'no': 'НЕТ', 'cancel': 'ОТМЕНА'}
 
@@ -171,7 +172,7 @@ def send_proof(chat_id, question):
             content, path = telegram.download_file(question.evidence_file_id)
         response = requests.post(f'https://api.telegram.org/bot{token}/sendDocument',
             data={'chat_id': chat_id, 'caption': f'Доказательство автора · рынок #{question.pk}'},
-            files={'document': (path.rsplit('/', 1)[-1], content)}, timeout=30)
+            files={'document': (path.rsplit('/', 1)[-1], content)}, timeout=30, proxies=proxies())
         result = response.json()
         if not response.ok or not result.get('ok'):
             raise MarketError('Telegram не принял доказательство. Попробуйте позже.')
