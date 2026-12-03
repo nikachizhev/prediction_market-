@@ -197,6 +197,9 @@ MODERATION_ADMIN_IDS = tuple(x.strip() for x in os.environ.get("MODERATION_ADMIN
 TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
 TELEGRAM_APP_NAME = os.environ.get("TELEGRAM_APP_NAME", "app")  # short name of the Mini App in BotFather
 TELEGRAM_INIT_DATA_MAX_AGE = 24 * 3600
+# HTTP(S) proxy for Bot API calls of both bots, e.g. http://proxy-gw.vmaas.internal:3128 on a VM
+# without direct access to api.telegram.org. Empty: connect directly. The public bot ignores HTTPS_PROXY.
+TELEGRAM_PROXY = os.environ.get("TELEGRAM_PROXY", "").strip()
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 # Production runs behind a TLS-terminating reverse proxy (Caddy, see deploy/).
 CSRF_TRUSTED_ORIGINS = [SITE_URL] if SITE_URL.startswith("https://") else []

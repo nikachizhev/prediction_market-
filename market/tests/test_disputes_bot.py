@@ -112,7 +112,8 @@ def test_settlement_failure_rolls_back(disputed):
     assert not LedgerEntry.objects.filter(kind=LedgerEntry.Kind.DISPUTE_REFUND).exists()
 
 
-def test_proof_download_and_upload_use_different_bots(disputed):
+def test_proof_download_and_upload_use_different_bots(disputed, settings):
+    settings.TELEGRAM_PROXY = 'http://proxy.test:3128'
     q, *_ = disputed
     response = Mock(ok=True)
     response.json.return_value = {'ok': True}
@@ -121,6 +122,7 @@ def test_proof_download_and_upload_use_different_bots(disputed):
     download.assert_called_once_with('proof-id')
     assert '/botMOD-TEST/sendDocument' in post.call_args.args[0]
     assert post.call_args.kwargs['files']['document'][1] == b'proof'
+    assert post.call_args.kwargs['proxies'] == {'https': 'http://proxy.test:3128'}
 
 
 def test_dispute_cancellation_platform_covers_shortfall():
