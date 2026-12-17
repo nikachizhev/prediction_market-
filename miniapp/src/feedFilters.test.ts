@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readFeedFilters, updateFeedFilter } from './feedFilters';
+import { readFeedFilters, readNewsSort, updateFeedFilter } from './feedFilters';
 
 describe('feed history filters', () => {
   it('restores New, category and search from the previous history URL', () => {
@@ -39,6 +39,15 @@ describe('feed history filters', () => {
       scope: 'public', sort: 'hot', category: '', query: 'релиз',
     });
     expect(readFeedFilters(original).scope).toBe('public');
+  });
+
+  it('keeps news scope with its own category and sort filters', () => {
+    let params = updateFeedFilter(new URLSearchParams(), 'scope', 'news');
+    params = updateFeedFilter(params, 'category', 'games');
+    params = updateFeedFilter(params, 'news_sort', 'soon');
+    expect(readFeedFilters(params)).toEqual({ scope: 'news', sort: 'recommended', category: 'games', query: '' });
+    expect(readNewsSort(params)).toBe('soon');
+    expect(readFeedFilters(updateFeedFilter(params, 'scope', 'public')).scope).toBe('public');
   });
 
 });

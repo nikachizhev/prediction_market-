@@ -11,6 +11,7 @@ from . import groups, notifications
 from . import group_analytics, subscriptions
 
 from . import views
+from . import news_views
 
 app_name = "market"
 
@@ -60,6 +61,11 @@ urlpatterns = [
     path("logout/", auth_views.LogoutView.as_view(), name="logout"),
     path("", views.question_list, name="index"),
     path("markets/", views.question_list, name="markets"),
+    path("news/", news_views.news_list, name="news"),
+    path("news/reset/", news_views.news_reset, name="news_reset"),
+    path("news/<int:pk>/react/", news_views.news_react, name="news_react"),
+    path("news/<int:pk>/open/", news_views.news_open, name="news_open"),
+    path("news/<int:pk>/dismiss/", news_views.news_dismiss, name="news_dismiss"),
     path("api/markets/", views.markets_api, name="markets_api"),
     path("q/<int:pk>/", views.question_detail, name="question"),
     path("q/<int:pk>/quote", views.quote_view, name="quote"),

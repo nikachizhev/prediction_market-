@@ -51,8 +51,8 @@
         <form method="post" action="{% url 'market:buy' question.pk %}" id="betform">{% csrf_token %}
           <input type="hidden" name="purchase_token" value="{{ purchase_token }}">
           <div class="sides">
-            <label><input type="radio" name="side" value="yes" checked><span>ДА</span></label>
-            <label><input type="radio" name="side" value="no"><span>НЕТ</span></label>
+            <label><input type="radio" name="side" value="yes" {% if request.GET.side != 'no' %}checked{% endif %}><span>ДА</span></label>
+            <label><input type="radio" name="side" value="no" {% if request.GET.side == 'no' %}checked{% endif %}><span>НЕТ</span></label>
           </div>
           <label for="amount">Сумма, монет (макс. {{ max_bet }})</label>
           <input type="number" id="amount" name="amount" min="1" max="{{ max_bet }}" step="0.01" value="100" required>

@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+{% block title %}Новости и прогнозы — Рынок прогнозов{% endblock %}
+{% block head %}
+<style>
+main{max-width:1160px}
+.dz-search-wrap{margin-bottom:16px}
+.dz-search{display:flex;align-items:center;gap:10px;background:#eef0f4;border-radius:16px;padding:6px 8px 6px 16px;max-width:660px;border:1px solid transparent;transition:background .15s ease,border-color .15s ease}
+.dz-search:focus-within{background:#fff;border-color:#cbd5e1;box-shadow:0 4px 16px rgba(17,24,39,.06)}
+.dz-search input{flex:1;border:0;background:transparent;padding:7px 4px;font-size:15px;outline:none;color:var(--text)}
+.dz-search button{border:0;border-radius:12px;padding:8px 16px;font-weight:600;background:#111827;color:#fff;cursor:pointer;font-size:14px}
+.dz-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:18px}
+.dz-chips{display:flex;flex-wrap:wrap;gap:8px}
+.dz-chip{display:inline-flex;align-items:center;padding:7px 14px;border-radius:999px;background:#fff;border:1px solid var(--line);color:var(--text);font-size:13px;font-weight:600;text-decoration:none;transition:all .15s ease}
+.dz-chip:hover{text-decoration:none;border-color:#94a3b8}
+.dz-chip.active{background:#111827;color:#fff;border-color:#111827}
+.dz-sorts{display:flex;gap:4px;background:#e8ebf0;padding:4px;border-radius:12px}
+.dz-sort{padding:6px 13px;border-radius:9px;font-size:13px;font-weight:600;color:#4b5563;text-decoration:none}
+.dz-sort:hover{text-decoration:none;color:#111827}
+.dz-sort.active{background:#fff;color:#111827;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+.dz-layout{display:grid;grid-template-columns:minmax(0,1fr) 292px;gap:20px;align-items:start}
+@media(max-width:960px){.dz-layout{grid-template-columns:1fr}}
+
+/* Asymmetric Dzen Predictions Bento Grid: 1 tall poster on the left + 2 stacked cards on the right */
+.dz-grid{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:dense;gap:14px}
+@media(max-width:680px){.dz-grid{grid-template-columns:1fr}}
+
+.dz-card{position:relative;border-radius:24px;overflow:hidden;min-height:234px;color:#fff;background:#141a26;display:flex;flex-direction:column;box-shadow:0 10px 28px rgba(15,23,42,.12);transition:transform .18s ease,box-shadow .18s ease,opacity .2s ease}
+.dz-card:hover{transform:translateY(-2px);box-shadow:0 16px 34px rgba(15,23,42,.18)}
+.dz-card.is-tall{grid-row:span 2;min-height:482px}
+@media(max-width:680px){.dz-card.is-tall{grid-row:span 1;min-height:260px}}
+.dz-card.is-disliked{opacity:.58}
+
+/* 6 curated atmospheric mesh palettes (inspired by m.dzen.ru/predictions, no external photos) */
+.dz-vibe-0{background:radial-gradient(115% 85% at 18% 18%,rgba(66,138,220,.76) 0%,transparent 58%),radial-gradient(95% 80% at 86% 42%,rgba(220,76,96,.72) 0%,transparent 62%),radial-gradient(90% 70% at 44% 72%,rgba(92,162,238,.55) 0%,transparent 60%),linear-gradient(160deg,#1a2f54 0%,#16243a 55%,#101827 100%)}
+.dz-vibe-1{background:radial-gradient(105% 80% at 56% 10%,rgba(176,38,62,.76) 0%,transparent 58%),radial-gradient(95% 80% at 14% 42%,rgba(20,136,120,.54) 0%,transparent 62%),linear-gradient(165deg,#0d2c2b 0%,#091f1d 56%,#071413 100%)}
+.dz-vibe-2{background:radial-gradient(105% 80% at 72% 18%,rgba(216,152,60,.74) 0%,transparent 60%),radial-gradient(95% 75% at 22% 45%,rgba(154,118,48,.54) 0%,transparent 62%),linear-gradient(160deg,#2e2715 0%,#1d1b11 58%,#13120c 100%)}
+.dz-vibe-3{background:radial-gradient(105% 80% at 82% 18%,rgba(147,96,250,.76) 0%,transparent 58%),radial-gradient(95% 80% at 18% 45%,rgba(56,189,248,.48) 0%,transparent 62%),linear-gradient(160deg,#201744 0%,#161530 56%,#0e101f 100%)}
+.dz-vibe-4{background:radial-gradient(100% 80% at 24% 18%,rgba(16,185,129,.64) 0%,transparent 58%),radial-gradient(95% 80% at 84% 48%,rgba(59,130,246,.58) 0%,transparent 62%),linear-gradient(160deg,#0f302d 0%,#102130 58%,#0b1522 100%)}
+.dz-vibe-5{background:radial-gradient(105% 80% at 76% 18%,rgba(234,88,12,.7) 0%,transparent 58%),radial-gradient(90% 80% at 18% 44%,rgba(190,24,93,.54) 0%,transparent 62%),linear-gradient(160deg,#361a20 0%,#24141a 56%,#150e12 100%)}
+
+.dz-glow{position:absolute;inset:-25%;background:radial-gradient(circle at 28% 36%,rgba(255,255,255,.15),transparent 45%);filter:blur(28px);pointer-events:none}
+.dz-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,10,16,.12) 0%,rgba(6,10,16,.24) 40%,rgba(6,10,16,.84) 76%,rgba(6,10,16,.95) 100%);pointer-events:none}
+.dz-inner{position:relative;z-index:1;display:flex;flex-direction:column;justify-content:space-between;flex:1;padding:16px 18px 18px;gap:14px}
+
+.dz-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dz-news-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 13px;border-radius:999px;border:1px solid rgba(255,255,255,.22);background:rgba(15,20,30,.38);backdrop-filter:blur(12px);color:rgba(255,255,255,.94);font-size:13px;font-weight:500;cursor:pointer;transition:background .15s ease}
+.dz-news-pill:hover{background:rgba(255,255,255,.22)}
+.dz-news-pill.is-open{background:rgba(255,255,255,.28);border-color:rgba(255,255,255,.45)}
+
+.dz-controls{display:flex;align-items:center;gap:6px}
+.dz-icon-btn{width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.18);background:rgba(15,20,30,.36);backdrop-filter:blur(12px);color:rgba(255,255,255,.92);font-size:14px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;transition:background .15s ease}
+.dz-icon-btn:hover{background:rgba(255,255,255,.22)}
+.dz-icon-btn.is-liked{background:rgba(59,130,246,.58);border-color:rgba(147,197,253,.75)}
+.dz-icon-btn.is-disliked{background:rgba(220,38,38,.55);border-color:rgba(252,165,165,.75)}
+
+.dz-hide-menu{position:relative}
+.dz-hide-menu summary{list-style:none}
+.dz-hide-pop{position:absolute;right:0;top:38px;z-index:20;background:rgba(17,24,39,.94);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.16);border-radius:12px;padding:6px;min-width:210px;display:flex;flex-direction:column;gap:4px;box-shadow:0 12px 28px rgba(0,0,0,.35)}
+.dz-hide-pop button{width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:8px;font-size:13px;cursor:pointer;color:#fff}
+.dz-hide-pop button:hover{background:rgba(255,255,255,.12)}
+.dz-hide-pop button.danger{color:#fca5a5}
+
+.dz-brief{display:none;padding:13px 14px;border-radius:16px;background:rgba(10,14,22,.72);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(16px);flex-direction:column;gap:7px}
+.dz-brief.is-open{display:flex}
+.dz-brief-head{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:rgba(255,255,255,.72)}
+.dz-brief-ai{color:#93c5fd;font-weight:700}
+.dz-brief-title{font-weight:700;font-size:14px;line-height:1.3;color:#fff}
+.dz-brief-text{font-size:13px;line-height:1.45;color:rgba(255,255,255,.88)}
+.dz-brief-tags{display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;color:rgba(255,255,255,.72)}
+.dz-brief-tags span{background:rgba(255,255,255,.11);padding:2px 8px;border-radius:999px}
+.dz-brief-link{font-size:13px;font-weight:600;color:#93c5fd;align-self:flex-start}
+
+.dz-bottom{display:flex;flex-direction:column;gap:8px;margin-top:auto}
+.dz-reason{font-size:12px;color:rgba(255,255,255,.74);font-weight:500}
+.dz-question{margin:0;font-size:19px;line-height:1.26;font-weight:700;letter-spacing:-.01em}
+.dz-card.is-tall .dz-question{font-size:21px}
+.dz-question a{color:#fff;text-decoration:none}
+.dz-question a:hover{text-decoration:underline}
+.dz-countdown{font-size:13px;color:rgba(255,255,255,.74);margin-bottom:4px}
+
+.dz-votes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dz-vote{display:inline-flex;align-items:center;justify-content:center;min-height:44px;border-radius:14px;background:rgba(236,240,245,.9);color:#111827;font-size:15px;font-weight:600;text-decoration:none;transition:background .15s ease,transform .1s ease}
+.dz-vote:hover{background:#fff;text-decoration:none;transform:translateY(-1px)}
+
+/* Right Dzen-style sidebar */
+.dz-side{display:flex;flex-direction:column;gap:14px;position:sticky;top:16px}
+.dz-side-card{background:#fff;border:1px solid var(--line);border-radius:20px;padding:16px 18px}
+.dz-balance-row{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:16px}
+.dz-balance-val{display:inline-flex;align-items:center;gap:6px;background:#fef3c7;color:#92400e;padding:4px 11px;border-radius:999px;font-size:15px;font-weight:700}
+.dz-promo{background:linear-gradient(145deg,#4f46e5 0%,#7c3aed 55%,#3b82f6 100%);color:#fff;border:0;border-radius:22px;padding:20px 18px;display:flex;flex-direction:column;gap:12px;box-shadow:0 12px 26px rgba(79,70,229,.22)}
+.dz-promo h2{margin:0;font-size:18px;line-height:1.25;color:#fff}
+.dz-promo p{margin:0;font-size:13.5px;line-height:1.45;color:rgba(255,255,255,.88)}
+.dz-promo-tags{display:flex;flex-wrap:wrap;gap:6px}
+.dz-promo-tags span{background:rgba(255,255,255,.18);padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.dz-promo-btn{display:block;text-align:center;background:#fff;color:#111827;font-weight:700;padding:11px 14px;border-radius:14px;text-decoration:none;font-size:14px}
+.dz-promo-btn:hover{background:#f8fafc;text-decoration:none}
+.dz-link-card{display:flex;align-items:center;justify-content:space-between;gap:10px;background:#fff;border:1px solid var(--line);border-radius:18px;padding:14px 16px;color:var(--text);font-weight:600;text-decoration:none;font-size:14px}
+.dz-link-card:hover{border-color:#cbd5e1;text-decoration:none}
+.dz-hidden-bar{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--muted)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="dz-search-wrap">
+  <form class="dz-search" method="get" action="{% url 'market:news' %}">
+    {% if filters.category %}<input type="hidden" name="category" value="{{ filters.category }}">{% endif %}
+    {% if filters.sort != 'recommended' %}<input type="hidden" name="sort" value="{{ filters.sort }}">{% endif %}
+    <span aria-hidden="true" style="color:#6b7280">🔍</span>
+    <input type="text" name="q" value="{{ filters.q }}" placeholder="Найти новость или прогноз">
+    <button type="submit">Найти</button>
+  </form>
+</div>
+
+<div class="dz-toolbar">
+  <div class="dz-chips">
+    <a class="dz-chip {% if not filters.category %}active{% endif %}" href="{% url 'market:news' %}?sort={{ filters.sort }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}">Все темы</a>
+    {% for slug, label in categories %}
+      <a class="dz-chip {% if filters.category == slug %}active{% endif %}" href="{% url 'market:news' %}?category={{ slug }}&sort={{ filters.sort }}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="dz-sorts">
+    {% for key, label in sorts %}
+      <a class="dz-sort {% if filters.sort == key %}active{% endif %}" href="{% url 'market:news' %}?sort={{ key }}{% if filters.category %}&category={{ filters.category }}{% endif %}{% if filters.q %}&q={{ filters.q|urlencode }}{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="dz-layout">
+  <div>
+    {% if hidden_count or muted_sources %}
+    <div class="dz-hidden-bar">
+      <span>Скрыто: <b>{{ hidden_count }}</b>{% if muted_sources %} · Источники: {{ muted_sources|join:", " }}{% endif %}</span>
+      <form method="post" action="{% url 'market:news_reset' %}" style="margin:0">{% csrf_token %}
+        <button type="submit" class="btn ghost" style="padding:5px 12px;font-size:13px">Вернуть всё</button>
+      </form>
+    </div>
+    {% endif %}
+
+    {% if cards %}
+    <div class="dz-grid">
+      {% for c in cards %}
+      <article class="dz-card dz-vibe-{{ c.vibe }} {% if c.is_tall %}is-tall{% endif %} {% if c.reaction == 'dislike' %}is-disliked{% endif %}" data-article-id="{{ c.article.pk }}">
+        <div class="dz-glow" aria-hidden="true"></div>
+        <div class="dz-shade" aria-hidden="true"></div>
+
+        <div class="dz-inner">
+          <div class="dz-top">
+            <button type="button" class="dz-news-pill js-toggle-brief" data-open-url="{% url 'market:news_open' c.article.pk %}" aria-expanded="false">
+              Новость
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 4h6v6M20 4L10 14M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/>
+              </svg>
+            </button>
+
+            <div class="dz-controls">
+              <form method="post" action="{% url 'market:news_react' c.article.pk %}" class="js-react-form" style="margin:0">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <input type="hidden" name="reaction" value="{% if c.reaction == 'like' %}{% else %}like{% endif %}">
+                <button type="submit" class="dz-icon-btn {% if c.reaction == 'like' %}is-liked{% endif %}" data-kind="like" title="Интересно">👍</button>
+              </form>
+              <form method="post" action="{% url 'market:news_react' c.article.pk %}" class="js-react-form" style="margin:0">{% csrf_token %}
+                <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                <input type="hidden" name="reaction" value="{% if c.reaction == 'dislike' %}{% else %}dislike{% endif %}">
+                <button type="submit" class="dz-icon-btn {% if c.reaction == 'dislike' %}is-disliked{% endif %}" data-kind="dislike" title="Меньше такого">👎</button>
+              </form>
+              {% if trader %}
+              <details class="dz-hide-menu">
+                <summary class="dz-icon-btn" aria-label="Скрыть">⋯</summary>
+                <div class="dz-hide-pop">
+                  <form method="post" action="{% url 'market:news_dismiss' c.article.pk %}" style="margin:0">{% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <button type="submit">Скрыть этот прогноз</button>
+                  </form>
+                  {% if c.article.source_host %}
+                  <form method="post" action="{% url 'market:news_dismiss' c.article.pk %}" style="margin:0">{% csrf_token %}
+                    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+                    <input type="hidden" name="mute_source" value="1">
+                    <button type="submit" class="danger">Скрыть источник {{ c.article.display_source }}</button>
+                  </form>
+                  {% endif %}
+                </div>
+              </details>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="dz-brief">
+            <div class="dz-brief-head">
+              <span>{{ c.article.display_source }} · {{ c.category_label }}</span>
+              {% if c.article.ai_summary %}<span class="dz-brief-ai">✦ ИИ-выжимка</span>{% endif %}
+            </div>
+            <div class="dz-brief-title">{{ c.article.title }}</div>
+            {% if c.article.ai_summary %}
+              <div class="dz-brief-text">{{ c.article.ai_summary }}</div>
+            {% elif c.article.summary %}
+              <div class="dz-brief-text">{{ c.article.summary|truncatechars:220 }}</div>
+            {% endif %}
+            {% if c.article.ai_tags %}
+              <div class="dz-brief-tags">{% for tag in c.article.ai_tags %}<span>#{{ tag }}</span>{% endfor %}</div>
+            {% endif %}
+            <a class="dz-brief-link" href="{{ c.article.url }}" target="_blank" rel="noopener noreferrer">Открыть источник ↗</a>
+          </div>
+
+          <div class="dz-bottom">
+            <div class="dz-reason">✦ {{ c.reason }} · {{ c.article.display_source }}</div>
+            {% if c.market %}
+              <h2 class="dz-question">
+                <a href="{% url 'market:question' c.market.pk %}">{{ c.market.title }}</a>
+              </h2>
+              <div class="dz-countdown">{{ c.countdown }}</div>
+              <div class="dz-votes">
+                <a class="dz-vote" href="{% url 'market:question' c.market.pk %}?side=yes">Да · {{ c.market_pct }}%</a>
+                <a class="dz-vote" href="{% url 'market:question' c.market.pk %}?side=no">Нет · {{ c.market_no_pct }}%</a>
+              </div>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="dz-side-card" style="text-align:center;padding:38px 20px">
+      <h2>Прогнозов по новостям пока нет</h2>
+      <p class="muted">Попробуйте выбрать другую категорию или запустить <code>python manage.py seed_news</code>.</p>
+    </div>
+    {% endif %}
+  </div>
+
+  <aside class="dz-side">
+    <div class="dz-side-card">
+      <div class="dz-balance-row">
+        <span>Баланс</span>
+        {% if trader %}
+          <span class="dz-balance-val">{{ trader.balance }} ✦</span>
+        {% else %}
+          <a href="{% url 'market:login' %}?next={% url 'market:news' %}" class="btn" style="padding:6px 14px;font-size:13px">Войти</a>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="dz-promo">
+      <h2>✦ Умная лента прогнозов</h2>
+      <p>{% if trader %}Нейросеть подбирает события под твои лайки, интересы и прошлые ставки. Нажми «Новость» на карточке, чтобы прочитать короткую ИИ-выжимку.{% else %}Каждая карточка — свежая новость с ИИ-выжимкой и готовым прогнозом. Войди, чтобы лента подстраивалась под тебя.{% endif %}</p>
+      {% if trader_interests %}
+        <div class="dz-promo-tags">{% for t in trader_interests %}<span>{{ t }}</span>{% endfor %}</div>
+      {% endif %}
+      {% if trader %}
+        <a class="dz-promo-btn" href="{% url 'market:create' %}">Создать свой прогноз</a>
+      {% else %}
+        <a class="dz-promo-btn" href="{% url 'market:register' %}">Начать с 1000 монет</a>
+      {% endif %}
+    </div>
+
+    <a class="dz-link-card" href="{% url 'market:markets' %}?status=resolved">
+      <span>🏁 Завершённые события</span>
+      <span aria-hidden="true" style="color:var(--muted)">›</span>
+    </a>
+    <a class="dz-link-card" href="{% url 'market:markets' %}">
+      <span>📊 Все рынки списком</span>
+      <span aria-hidden="true" style="color:var(--muted)">›</span>
+    </a>
+  </aside>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  function csrfToken(el){
+    var input = el && el.querySelector('input[name="csrfmiddlewaretoken"]') || document.querySelector('input[name="csrfmiddlewaretoken"]');
+    return input ? input.value : '';
+  }
+  document.querySelectorAll('.js-toggle-brief').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      var card = btn.closest('.dz-card');
+      var brief = card && card.querySelector('.dz-brief');
+      if (!brief) return;
+      var open = !brief.classList.contains('is-open');
+      brief.classList.toggle('is-open', open);
+      btn.classList.toggle('is-open', open);
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) {
+        var token = csrfToken(card);
+        if (token) {
+          var fd = new FormData();
+          fd.append('csrfmiddlewaretoken', token);
+          fetch(btn.getAttribute('data-open-url'), {method: 'POST', headers: {'X-Requested-With': 'fetch'}, body: fd, keepalive: true}).catch(function(){});
+        }
+      }
+    });
+  });
+  document.querySelectorAll('.js-react-form').forEach(function(form){
+    form.addEventListener('submit', function(e){
+      e.preventDefault();
+      var card = form.closest('.dz-card');
+      fetch(form.action, {
+        method: 'POST',
+        headers: {'X-Requested-With': 'fetch', 'Accept': 'application/json', 'X-CSRFToken': csrfToken(form)},
+        body: new FormData(form)
+      }).then(function(r){
+        if (r.status === 401) { window.location.href = "{% url 'market:login' %}?next={% url 'market:news' %}"; return null; }
+        return r.ok ? r.json() : null;
+      }).then(function(data){
+        if (!data || !card) return;
+        card.classList.toggle('is-disliked', data.reaction === 'dislike');
+        card.querySelectorAll('.js-react-form').forEach(function(f){
+          var btn = f.querySelector('button');
+          var input = f.querySelector('input[name="reaction"]');
+          var kind = btn.getAttribute('data-kind');
+          var active = data.reaction === kind;
+          btn.classList.toggle('is-liked', kind === 'like' && active);
+          btn.classList.toggle('is-disliked', kind === 'dislike' && active);
+          input.value = active ? '' : kind;
+        });
+      }).catch(function(){ form.submit(); });
+    });
+  });
+})();
+</script>
+{% endblock %}
