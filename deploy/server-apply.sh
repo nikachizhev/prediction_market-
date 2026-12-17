@@ -48,8 +48,9 @@ ENV
 	chown -R pm:pm "$ROOT"
 
 	sed "s/SITE_HOST/$HOST/" "$APP/deploy/Caddyfile" > /etc/caddy/Caddyfile
-	install -m 644 "$APP"/deploy/systemd/pm-*.service /etc/systemd/system/
+	install -m 644 "$APP"/deploy/systemd/pm-*.service "$APP"/deploy/systemd/pm-*.timer /etc/systemd/system/
 	systemctl daemon-reload
+	systemctl enable --now pm-backup.timer >/dev/null 2>&1
 
 	[ -x "$VENV/bin/python" ] || as_pm python3 -m venv "$VENV"
 	as_pm "$VENV/bin/pip" install -q --disable-pip-version-check --upgrade pip
@@ -58,6 +59,7 @@ ENV
 	cd "$APP"
 	systemctl enable --now docker pm-db >/dev/null 2>&1
 	systemctl restart pm-db
+	bash "$APP/deploy/backup.sh" predeploy || { echo "Pre-deploy backup failed: not migrating."; exit 1; }
 	as_pm "$VENV/bin/python" manage.py migrate --noinput
 	as_pm "$VENV/bin/python" manage.py collectstatic --noinput -v 0
 
@@ -87,6 +89,7 @@ ENV
 	for unit in pm-db "${services[@]}" caddy; do
 		printf '%-20s %s\n' "$unit" "$(systemctl is-active "$unit" || true)"
 	done
+	echo "Next backup: $(systemctl show pm-backup.timer -P NextElapseUSecRealtime)"
 	echo "Revision: $(cat "$APP/REVISION" 2>/dev/null || echo unknown)"
 	curl -s -o /dev/null -w "Local /app/: HTTP %{http_code}\n" http://127.0.0.1:8000/app/ || true
 }

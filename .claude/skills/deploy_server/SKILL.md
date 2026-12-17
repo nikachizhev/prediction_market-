@@ -26,7 +26,7 @@ description: Выкатить main (или другую ветку) на наш 
   .venv/bin/python -m pytest --ds=config.test_settings -q
   ```
   Если менялся `miniapp/` — ещё `(cd miniapp && npm test -- --run)`. Красное — остановись и скажи.
-- Есть ли новые миграции: `git diff --stat $(ssh root@2.56.179.137 cut -d' ' -f1 /opt/prediction_market/app/REVISION) main -- '*/migrations/*'`. Если миграции удаляют или переделывают данные — сначала сделай бэкап (раздел 4) и скажи об этом пользователю.
+- Есть ли новые миграции: `git diff --stat $(ssh root@2.56.179.137 cut -d' ' -f1 /opt/prediction_market/app/REVISION) main -- '*/migrations/*'`. Перед `migrate` скрипт сам делает дамп `predeploy-*.dump`; если миграции удаляют или переделывают данные — скажи об этом пользователю и назови этот дамп в отчёте.
 
 ## 2. Выкатка
 
@@ -51,10 +51,26 @@ ssh root@2.56.179.137 'journalctl -u pm-web -u pm-bot -u pm-bot-jobs -u pm-worke
 
 ## 4. Обслуживание (по просьбе)
 
-- Бэкап базы: `ssh root@2.56.179.137 'cd /opt/prediction_market/app && docker compose -p prediction_market exec -T db pg_dump -U prediction_market -Fc prediction_market' > backup-$(date +%F).dump` — файл не коммитить.
 - Поменять секрет: правка `/opt/prediction_market/app/.env` на сервере, затем `ssh root@2.56.179.137 'bash /opt/prediction_market/app/deploy/server-apply.sh 2-56-179-137.sslip.io'`. Бот модерации (`pm-moderation-bot`) стартует, только когда заданы `MODERATION_BOT_TOKEN` и `MODERATION_ADMIN_IDS`.
 - Логи: `journalctl -u pm-<имя> -f`. Перезапуск без выкатки: `systemctl restart pm-web pm-worker pm-bot pm-bot-jobs pm-premoderation`.
 
-## 5. Отчёт
+## 5. Бэкапы
+
+Бэкапа старого VPS не было, и его данные пропали вместе с сервером — поэтому бэкапы не отключать.
+
+- `pm-backup.timer` каждый день в 03:30 МСК запускает `deploy/backup.sh`: `pg_dump -Fc` базы (проверяется `pg_restore --list`) и `tar.gz` папки `media/` в `/var/backups/prediction_market` (root, 700), хранятся последние 14 штук. Перед каждой выкаткой — `predeploy-*.dump`, последние 5.
+- Проверить: `ssh root@2.56.179.137 'systemctl list-timers pm-backup.timer --no-pager; ls -lt /var/backups/prediction_market | head'`. Бэкап вручную: `ssh root@2.56.179.137 systemctl start pm-backup.service`.
+- Копия вне сервера: `bash deploy/pull-backups.sh` — докачивает новые файлы в `~/prediction_market-backups` (не в репозиторий). Напомни пользователю, если давно не забирал.
+- Восстановление — **только по явной просьбе**, оно затирает текущие данные. Сначала свежий бэкап, затем на сервере:
+  ```bash
+  cd /opt/prediction_market/app
+  systemctl stop pm-web pm-worker pm-bot pm-bot-jobs pm-premoderation pm-moderation-bot
+  docker compose -p prediction_market exec -T db sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' < /var/backups/prediction_market/db-<дата>.dump
+  tar -xzf /var/backups/prediction_market/media-<дата>.tar.gz -C /opt/prediction_market && chown -R pm:pm /opt/prediction_market/media
+  bash deploy/server-apply.sh 2-56-179-137.sslip.io
+  ```
+  Проверить дамп без риска — восстановить в отдельную базу (`createdb restore_check`, `pg_restore -d restore_check`, `dropdb restore_check`).
+
+## 6. Отчёт
 
 Коротко: какой коммит теперь на сервере (`REVISION`), что вошло (`git log --oneline старый..новый`), результат проверок, статус юнитов и `/app/`, что надо сделать руками (BotFather, секреты).

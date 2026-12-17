@@ -1,0 +1,8 @@
+[Unit]
+Description=Prediction market: backup of the database and photos
+Requires=pm-db.service
+After=pm-db.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/prediction_market/app/deploy/backup.sh
