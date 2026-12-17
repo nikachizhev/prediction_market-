@@ -132,6 +132,14 @@ CHAT_MEMBER_CHECK_MINUTES = 10  # getChatMember answer is trusted this long
 CHAT_DAILY_POSTS = 5            # bot messages per chat per Moscow day
 CHAT_DISPUTE_HOURS = 48         # chat admins silent this long -> the dispute goes to the project team
 CHAT_ANNOUNCE_PARTICIPANTS = 3  # an unannounced chat market is announced once this many chat members bet (spec E8.4)
+# Per-chat opt-in is still required; no messages collected merely by setting this flag.
+CHAT_AUTO_MARKETS_ENABLED = os.environ.get("CHAT_AUTO_MARKETS_ENABLED", "0") == "1"
+CHAT_AUTO_MARKETS_HOUR = 20    # Moscow time; at most one attempt per chat and calendar day
+CHAT_AUTO_MARKETS_MIN_MESSAGES = 5
+CHAT_AUTO_MARKETS_MAX_MESSAGES = 40
+CHAT_AUTO_MARKETS_MAX_STORED = 80
+CHAT_AUTO_MARKETS_HORIZON_DAYS = 14
+CHAT_AUTO_MARKETS_SUBSIDY = 40  # platform virtual coins; never debits a user
 CHAT_DRAFT_HOURS = 24           # a /market draft lives this long (spec E9.4)
 # 1-on-1 challenges (spec E11, phase 3e). The stake also obeys the trade limit (TRADE_LIMIT_SHARE, MAX_TRADE).
 CHALLENGE_MIN_STAKE = 10

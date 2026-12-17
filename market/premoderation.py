@@ -72,10 +72,13 @@ def prepare_save(question, kwargs):
     old = None if question._state.adding else Question.objects.filter(pk=question.pk).values(*CONTENT).first()
     if old is not None and not any(old[f] != getattr(question, f) for f in CONTENT if fields is None or f in fields):
         return
-    if is_chat_market(question):
+    # Automatically inferred chat topics must pass the publication gate before anyone can trade.
+    if is_chat_market(question) and question.source_type != Question.Source.CHAT_AUTO:
         _restart_background_check(question, kwargs)
         return
     question.publication_state, question.publication_reason = "pending", ""
+    if question.source_type == Question.Source.CHAT_AUTO:
+        question.background_check = ""
     question.publication_hash, question.publication_job = "", None
     question.publication_attempts, question.publication_retry_at = 0, None
     if fields is not None:

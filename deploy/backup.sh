@@ -22,7 +22,7 @@ chmod 700 "$DIR"
 # Custom format: compressed, restored with pg_restore. Written to .part first, so a failed dump never
 # looks like a good backup and never rotates a good one out.
 dump() {
-	db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$1.part"
+	db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --exclude-table-data=public.market_chatmarketmessage -Fc' > "$1.part"
 	db pg_restore --list < "$1.part" > /dev/null
 	mv "$1.part" "$1"
 }
