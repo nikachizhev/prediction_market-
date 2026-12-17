@@ -23,7 +23,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from market import services
+from market import auto_market_topics, services
 from market.feed_drafts import forbidden_topic
 from market.models import CATEGORIES, Question
 from market.similar import similarity, stems
@@ -178,7 +178,7 @@ PROMPT = """Ты создаёшь публичные рынки прогнозо
 которое прямо следует из новости. Не выдумывай факты, расписание, цифры или источники.
 Если новость о прошлом без ясного будущего события, не хватает данных, исход уже известен,
 или тема запрещена (политика, насилие, здоровье/смерть людей, частная жизнь, незаконные действия) — верни {"market": null}.
-Допустимые категории: игры, учёба, технологии, спорт, фан; используй только их ключи из входа.
+Допустимые категории — только ключи из поля categories входного JSON.
 Ответ — JSON без markdown: {"market": {"question": "...?", "rules": "ДА — если ...\\nНЕТ — если ...\\nЧем подтвердить: ...", "category": "...", "closes_at": "YYYY-MM-DDTHH:MM", "resolves_at": "YYYY-MM-DDTHH:MM"}}.
 Вопрос 10–120 символов, на русском, с конкретным сроком. Правила 15–1000 символов, ДА и НЕТ покрывают все возможные исходы, включая перенос/отмену. Назови официальный источник проверки результата словами, без URL.
 Оба срока по Москве; приём прогнозов заканчивается до того, как исход станет известен, минимум через час;
@@ -187,12 +187,15 @@ PROMPT = """Ты создаёшь публичные рынки прогнозо
 
 def ask_model(article, now):
     payload = {"title": article.title, "summary": article.summary, "published_at": article.published_at.isoformat(),
-               "now_moscow": now.astimezone(MSK).isoformat(), "categories": dict(CATEGORIES),
-               "horizon_days": settings.NEWS_HORIZON_DAYS}
+               "now_moscow": now.astimezone(MSK).isoformat(),
+               "categories": dict((slug, label) for slug, label in CATEGORIES
+                                  if auto_market_topics.topic() == "general" or slug == "games"),
+               "horizon_days": settings.NEWS_HORIZON_DAYS,
+               "article_url": article.url, "feed_url": article.feed_url}
     response = requests.post(settings.LLM_BASE_URL.rstrip("/") + "/chat/completions",
                              headers={"Authorization": "Bearer " + settings.LLM_API_KEY},
                              json={"model": settings.LLM_MODEL, "messages": [
-                                 {"role": "system", "content": PROMPT},
+                                 {"role": "system", "content": PROMPT + "\n" + auto_market_topics.prompt_instruction()},
                                  {"role": "user", "content": json.dumps(payload, ensure_ascii=False)}],
                                  "response_format": {"type": "json_object"}, "temperature": 0.2, "max_tokens": 700},
                              timeout=(5, settings.NEWS_TIMEOUT))
@@ -227,19 +230,21 @@ def validate(data, now):
                                  closes_at=closes, resolves_at=resolves, now=now)
     if resolves <= closes or resolves > now + timedelta(days=settings.NEWS_HORIZON_DAYS):
         raise ValueError("dates")
+    if not auto_market_topics.allows_market(title, rules, item["category"]):
+        return None
     return {"title": title, "resolution_criteria": rules, "category": item["category"],
             "deadline": closes, "resolves_at": resolves}
 
 
 @transaction.atomic
-def complete(article_id, fields, now):
+def complete(article_id, fields, now, *, skip_reason="not_predictable"):
     article = NewsArticle.objects.select_for_update().get(pk=article_id)
     if article.status in (NewsArticle.Status.CREATED, NewsArticle.Status.SKIPPED):
         return False
     article.attempts += 1
     article.last_attempt = now
     article.status = NewsArticle.Status.SKIPPED
-    article.reason = "not_predictable"
+    article.reason = skip_reason
     if fields:
         # Exact title duplicate check includes markets waiting for premoderation.
         duplicate = Question.objects.filter(group__isnull=True, parent__isnull=True, title__iexact=fields["title"],
@@ -295,8 +300,15 @@ def sync_news(now=None):
     ).order_by("attempts", "-published_at", "pk")[:settings.NEWS_MAX_PER_RUN]
     for article in list(candidates):
         try:
-            fields = None if forbidden_topic(article.title + "\n" + article.summary) else validate(ask_model(article, now), now)
-            if complete(article.pk, fields, now):
+            text = article.title + "\n" + article.summary
+            skip_reason = "not_predictable"
+            if forbidden_topic(text):
+                fields, skip_reason = None, "forbidden"
+            elif not auto_market_topics.allows_article(article.title, article.summary, article.feed_url, article.url):
+                fields, skip_reason = None, "off_topic"
+            else:
+                fields = validate(ask_model(article, now), now)
+            if complete(article.pk, fields, now, skip_reason=skip_reason):
                 stats["created"] += 1
             else:
                 stats["skipped"] += 1

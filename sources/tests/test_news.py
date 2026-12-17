@@ -35,6 +35,7 @@ def proposal(now=NOW):
 @pytest.fixture
 def configured(settings, monkeypatch):
     settings.NEWS_ENABLED = True
+    settings.AUTO_MARKET_TOPIC = "general"  # regression coverage for explicitly selected legacy mode
     settings.NEWS_FEEDS = (FEED,)
     settings.LLM_API_KEY = "test-key"
     settings.PREMODERATION_ENABLED = True
@@ -141,3 +142,65 @@ def test_different_article_same_market(db, configured, monkeypatch):
     assert news.sync_news(NOW)["skipped"] == 1
     assert Question.objects.count() == 1
     assert NewsArticle.objects.filter(reason="duplicate_market").count() == 1
+
+
+def cs_proposal(now=NOW):
+    data = proposal(now)
+    data["market"].update(
+        question="Победит ли NAVI в матче CS2 на IEM 20 декабря?",
+        rules="ДА — если NAVI выиграет серию.\nНЕТ — если проиграет или матч отменят.\nЧем подтвердить: официальный протокол IEM.",
+        category="games",
+    )
+    return data
+
+
+def cs_rss(title="NAVI to play Vitality in IEM CS2 match"):
+    return RSS.replace(b"Example Studio announced a future release", title.encode())
+
+
+def test_cs2_tournament_news_creates_market(db, configured, settings, monkeypatch):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    monkeypatch.setattr(news, "fetch_feed", lambda url: cs_rss())
+    configured.return_value = cs_proposal()
+    assert news.sync_news(NOW)["created"] == 1
+    assert Question.objects.get().category == "games"
+    assert "CS2" in Question.objects.get().title
+
+
+@pytest.mark.parametrize("title", ["Football tournament final tomorrow", "Хоккейный матч в четверг",
+                                    "CS2 released a new patch", "Dota 2 tournament final"])
+def test_cs2_mode_skips_unrelated_articles_without_llm(db, configured, settings, monkeypatch, title):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    monkeypatch.setattr(news, "fetch_feed", lambda url: cs_rss(title))
+    assert news.sync_news(NOW)["skipped"] == 1
+    configured.assert_not_called()
+    assert NewsArticle.objects.get().reason == "off_topic"
+
+
+def test_reject_sport_hallucination_from_cs2_article(db, configured, settings, monkeypatch):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    monkeypatch.setattr(news, "fetch_feed", lambda url: cs_rss())
+    data = cs_proposal()
+    data["market"]["question"] = "Победит ли Спартак в футбольном матче?"
+    data["market"]["category"] = "games"  # even a false category cannot bypass the check
+    configured.return_value = data
+    assert news.sync_news(NOW)["skipped"] == 1
+    assert not Question.objects.exists()
+
+
+def test_hltv_article_can_omit_game_name(db, configured, settings, monkeypatch):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    settings.NEWS_FEEDS = ("https://www.hltv.org/rss/news",)
+    configured.return_value = cs_proposal()
+    monkeypatch.setattr(news, "fetch_feed", lambda url: cs_rss("NAVI to play Vitality in IEM final").replace(
+        URL.encode(), b"https://www.hltv.org/news/123/example"))
+    assert news.sync_news(NOW)["created"] == 1
+
+
+def test_esports_mode_accepts_dota_tournament(db, configured, settings, monkeypatch):
+    settings.AUTO_MARKET_TOPIC = "esports"
+    monkeypatch.setattr(news, "fetch_feed", lambda url: cs_rss("Dota 2 tournament final announced"))
+    data = cs_proposal()
+    data["market"]["question"] = "Победит ли Team Spirit в финале турнира Dota 2?"
+    configured.return_value = data
+    assert news.sync_news(NOW)["created"] == 1

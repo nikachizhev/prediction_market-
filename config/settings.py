@@ -174,6 +174,9 @@ FORECAST_BONUS_MIN_TRADE = 10
 # Feed drafts (spec E9.6, T57): once a day after FEED_DRAFTS_HOUR (Moscow) the AI-outcome model with web search
 # offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
 FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
+# Shared scope for news markets and automatic daily feed proposals.
+# cs2 (default) / esports / general (legacy behavior, explicit opt-in).
+AUTO_MARKET_TOPIC = os.environ.get("AUTO_MARKET_TOPIC", "cs2").strip().lower()
 FEED_DRAFTS_PER_DAY = 5
 FEED_DRAFTS_HORIZON_DAYS = 14
 FEED_DRAFTS_HOUR = 9
@@ -228,6 +231,8 @@ PREMODERATION_LINK_HOSTS = {"github.com", "api.github.com", "docs.python.org"} |
 # RSS/Atom news markets (operator-configured, public feeds; no crawling article pages).
 NEWS_ENABLED = os.environ.get("NEWS_ENABLED", "0") == "1"
 NEWS_FEEDS = tuple(url.strip() for url in os.environ.get("NEWS_FEEDS", "").split(",") if url.strip())
+if not NEWS_FEEDS and AUTO_MARKET_TOPIC != "general":
+    NEWS_FEEDS = ("https://www.hltv.org/rss/news",)
 NEWS_MAX_AGE_DAYS = 3
 NEWS_MAX_PER_RUN = max(1, int(os.environ.get("NEWS_MAX_PER_RUN", "5")))
 NEWS_HORIZON_DAYS = 30

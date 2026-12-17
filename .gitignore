@@ -18,3 +18,6 @@ staticfiles/
 # Mini App frontend
 miniapp/node_modules/
 miniapp/dist/
+
+# Local pytest temporary files
+/pytest-of-*/
