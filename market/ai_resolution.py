@@ -78,7 +78,10 @@ def request_body(question: Question) -> dict:
         "tools": [{"type": "openrouter:web_search",
                    "parameters": {"engine": settings.AI_RESOLVE_ENGINE, "max_results": 5}}],
         "temperature": 0,
-        "max_tokens": 400,
+        # Short thinking with room to spare: a check took ~160 thinking + ~200 answer tokens, the old cap of
+        # 400 left little for a harder question (see REASONING in feed_drafts.py).
+        "reasoning": {"effort": "low"},
+        "max_tokens": 2000,
     }
 
 

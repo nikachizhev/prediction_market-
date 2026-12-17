@@ -44,7 +44,11 @@ RULES_MIN, RULES_MAX = 15, 1000
 SOURCE_NAME_MAX = 120               # Question.ai_source
 PROMPT_TITLES = 100                 # open feed markets named to the model
 COMPARE_TITLES = 500                # open feed markets compared locally, as in similar.py
-MAX_TOKENS = 2000
+# DeepSeek V4.1 thinks before answering; unbounded, it spent 3–9k tokens on thinking and left no answer
+# (finish_reason "length", 17.12.2026). With thinking off it writes its notes into the answer before the JSON.
+# So: short thinking and room for it — a run took ~4k thinking + ~1k answer tokens, about $0.04 with search.
+REASONING = {"effort": "low"}
+MAX_TOKENS = 16000
 SEARCH_RESULTS = 10
 ITEM_KEYS = {"question", "rules", "category", "closes_at", "resolves_at", "source"}
 WEEKDAYS = ("понедельник", "вторник", "среда", "четверг", "пятница", "суббота", "воскресенье")
@@ -134,6 +138,7 @@ def request_body(now: datetime) -> dict:
         "tools": [{"type": "openrouter:web_search",
                    "parameters": {"engine": settings.AI_RESOLVE_ENGINE, "max_results": SEARCH_RESULTS}}],
         "temperature": 0.3,
+        "reasoning": REASONING,
         "max_tokens": MAX_TOKENS,
     }
 
