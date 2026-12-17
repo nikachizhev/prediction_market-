@@ -60,7 +60,7 @@ ssh root@2.56.179.137 'journalctl -u pm-web -u pm-bot -u pm-bot-jobs -u pm-worke
 
 - `pm-backup.timer` каждый день в 03:30 МСК запускает `deploy/backup.sh`: `pg_dump -Fc` базы (проверяется `pg_restore --list`) и `tar.gz` папки `media/` в `/var/backups/prediction_market` (root, 700), хранятся последние 14 штук. Перед каждой выкаткой — `predeploy-*.dump`, последние 5.
 - Проверить: `ssh root@2.56.179.137 'systemctl list-timers pm-backup.timer --no-pager; ls -lt /var/backups/prediction_market | head'`. Бэкап вручную: `ssh root@2.56.179.137 systemctl start pm-backup.service`.
-- Копия вне сервера: `bash deploy/pull-backups.sh` — докачивает новые файлы в `~/prediction_market-backups` (не в репозиторий). Напомни пользователю, если давно не забирал.
+- Копия вне сервера: `bash deploy/pull-backups.sh` — докачивает новые файлы в `~/prediction_market-backups` (не в репозиторий). На машине пользователя это делает сам пользовательский таймер `pm-backup-pull.timer` (ставится `bash deploy/install-backup-pull.sh`, Linux): после входа и каждые 6 часов, при неудаче — повтор через 15 минут, уведомление на рабочем столе, если свежей копии базы нет больше 48 часов. Логи: `journalctl --user -u pm-backup-pull -n 20`.
 - Восстановление — **только по явной просьбе**, оно затирает текущие данные. Сначала свежий бэкап, затем на сервере:
   ```bash
   cd /opt/prediction_market/app
