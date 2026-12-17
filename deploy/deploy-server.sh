@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Deploy a committed branch to our own server from a developer machine (Linux/macOS/WSL):
+#   bash deploy/deploy-server.sh [ref]          # ref defaults to main
+# Builds the Mini App locally from that commit, copies the code with rsync (server .env, media and
+# the database stay) and runs deploy/server-apply.sh there. Needs git, node/npm, rsync and SSH by key.
+# Override the target with DEPLOY_SERVER=root@<ip> and DEPLOY_HOST=<dns name for HTTPS>.
+set -euo pipefail
+
+REF="${1:-main}"
+SERVER="${DEPLOY_SERVER:-root@2.56.179.137}"
+HOST="${DEPLOY_HOST:-2-56-179-137.sslip.io}"
+APP=/opt/prediction_market/app
+
+cd "$(git rev-parse --show-toplevel)"
+REV="$(git rev-parse --short "$REF")"
+BUILD="$(mktemp -d)"
+trap 'rm -rf "$BUILD"' EXIT
+
+echo "==> Packing $REF ($REV)"
+git archive "$REF" | tar -x -C "$BUILD"
+echo "$REV $(git log -1 --format=%s "$REF")" > "$BUILD/REVISION"
+
+echo "==> Building the Mini App"
+(cd "$BUILD/miniapp" && npm ci --silent --no-audit --no-fund && npm run build --silent)
+rm -rf "$BUILD/miniapp/node_modules"
+
+echo "==> Copying to $SERVER:$APP"
+ssh "$SERVER" "mkdir -p $APP"
+rsync -az --delete \
+	--exclude=/.env --exclude=/staticfiles/ --exclude=/media/ \
+	"$BUILD/" "$SERVER:$APP/"
+
+echo "==> Applying on the server"
+ssh "$SERVER" "bash $APP/deploy/server-apply.sh $HOST"
+
+echo "==> https://$HOST/app/"
+curl -s -o /dev/null -w "Public /app/: HTTP %{http_code}\n" --max-time 30 "https://$HOST/app/" || true

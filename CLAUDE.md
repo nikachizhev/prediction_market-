@@ -72,30 +72,37 @@ docker compose up -d --wait                                  # PostgreSQL
 - Новый код покрывается тестами. Обязательно — деньги (сервис, лимиты, комиссия, выплаты, споры) и авторизация.
 - В репозитории работают и с Windows: команды и пути в README должны оставаться рабочими.
 
-## Выкатка — через GitLab
+## Выкатка
 
-С 26.11.2026 проект выкатываем в **GitLab Т‑Образования**, а не на VPS: remote **`spirit`** → `https://gitlab.t-education.com/spbu-mkn/guess.git`, ветка **`main`**.
+С 17.12.2026 прод — **свой сервер** `root@2.56.179.137` (`https://2-56-179-137.sslip.io`, Ubuntu 26.04, вход по SSH-ключу). GitLab Т‑Образования остаётся для CI.
 
-- Пайплайн — `.gitlab-ci.yml`: сборка Mini App (`miniapp/dist` → artifact), `manage.py check` и проверка миграций, pytest на SQLite и на PostgreSQL 17, `collectstatic` (`staticfiles/` → artifact). Запускается в merge request, на `main` и кнопкой **Run pipeline**. Секреты ему не нужны.
-- Этапа выкладки в пайплайне пока нет — добавим, когда станет известно целевое окружение в GitLab. Секреты для него — только в **Settings → CI/CD → Variables** (Masked + Protected), не в репозитории.
-- Задачи CI идут в Docker-образах `python:3.12.16-slim-trixie`, `node:24.22.2-slim`, `postgres:17`. Новая системная зависимость (как ffmpeg) — ставится в задаче CI, а не на сервере.
+### Свой сервер — скилл `/deploy_server`
+
+- Выкатить = `bash deploy/deploy-server.sh main` локально: `git archive` коммита, сборка `miniapp/dist`, `rsync` в `/opt/prediction_market/app`, затем на сервере `deploy/server-apply.sh` (venv на Python 3.14, `migrate`, `collectstatic`, перезапуск юнитов `deploy/systemd/`, `setup_bot`). Незакоммиченное не выкатывается.
+- Выкатывать и выполнять команды на сервере — только по явной просьбе пользователя (вызов `/deploy_server` — такая просьба).
+- Секреты — только в `/opt/prediction_market/app/.env` на сервере (600, владелец `pm`), не в репозитории. PostgreSQL 17 — Docker-юнит `pm-db`, HTTPS — Caddy (`deploy/Caddyfile`), ffmpeg стоит на сервере.
+- **Бот один на токен.** Боевой @PredictsMarketBot (его токен и в локальном `.env`) опрашивается сервером: локальный `run_telegram_bot` с ним даст «Conflict», а локальный `setup_bot` перепишет кнопку меню у всех на локальный `SITE_URL`. Для локальной разработки — отдельный тестовый бот. Хук `.claude/hooks/guard_prod_bot.py` блокирует это локально.
+- Старый сайт закрыт вне DEBUG (10.11.2026): при `DJANGO_DEBUG=0` маршруты `market/urls.py`, `/abmock/` и `/sources/` не подключаются и отвечают 404. Флаг — `LEGACY_SITE_ENABLED` (`config/settings.py`, `config/urls.py`); локально и в тестах старый сайт включён.
+
+### GitLab — CI (скилл `/deploy`)
+
+Remote **`spirit`** → `https://gitlab.t-education.com/spbu-mkn/guess.git`, ветка **`main`**.
+
+- Пайплайн — `.gitlab-ci.yml`: сборка Mini App (`miniapp/dist` → artifact), `manage.py check` и проверка миграций, pytest на SQLite и на PostgreSQL 17, `collectstatic` (`staticfiles/` → artifact). Запускается в merge request, на `main` и кнопкой **Run pipeline**. Секреты ему не нужны, этапа выкладки нет.
+- Задачи CI идут в Docker-образах `python:3.12.16-slim-trixie`, `node:24.22.2-slim`, `postgres:17`. Новая системная зависимость (как ffmpeg) — ставится и в задаче CI, и в `deploy/server-apply.sh`.
 - GitLab доступен только из сети Т‑Образования: из среды агента `git push spirit` и `git ls-remote spirit` падают с ошибкой TLS. Тогда пуш и проверку пайплайна в **Build → Pipelines** делает пользователь.
-- Выкатить = запушить `main` (или ветку с MR) в `spirit` и дождаться зелёного пайплайна. Пушить в `spirit` — только по явной просьбе пользователя (скилл `/deploy`).
-- Старый сайт закрыт вне DEBUG (10.11.2026): при `DJANGO_DEBUG=0` маршруты `market/urls.py`, `/abmock/` и `/sources/` не подключаются и отвечают 404, `/` ведёт в бота. Флаг — `LEGACY_SITE_ENABLED` (`config/settings.py`, `config/urls.py`); локально и в тестах старый сайт включён.
+- Пушить в `spirit` — только по явной просьбе пользователя.
 
-### Старый сервер (VPS) — больше не обновляем
+### Старый сервер (VPS 91.108.241.25) — заброшен
 
-- `root@91.108.241.25` (`https://91-108-241-25.sslip.io`), код в `/opt/prediction_market/app` берётся из GitHub (`origin/main`) скриптом `deploy/update.sh`, сервисы — `deploy/systemd/`. Скрипты в `deploy/` пока лежат в коде, но выкатка идёт не через них.
-- `update.sh`, `setup_bot` и прочие команды на сервере по SSH — **только по явной просьбе пользователя**, сам не предлагай.
-- **Бот один на токен.** Пока на сервере работает `pm-bot`, локальный `run_telegram_bot` с тем же токеном даст «Conflict» и будет делить апдейты. Для локальной разработки — отдельный тестовый бот.
-- **Не запускай `setup_bot` локально с прод-токеном**: он перепишет кнопку меню бота на локальный `SITE_URL` (ngrok) у всех пользователей.
+- `root@91.108.241.25`, скрипты `deploy/update.sh` и `deploy/setup-server.sh` (тянули код из GitHub). Не обновляем и не трогаем без явной просьбы пользователя.
 
 ## Git
 
-- Интеграционная ветка — **`main`** (с 28.10.2026, так договорились с командой). Команда вливает свои ветки в `main` через PR на GitHub (`origin`); выкатка — пуш `main` в GitLab (`spirit`), см. «Выкатка».
+- Интеграционная ветка — **`main`** (с 28.10.2026, так договорились с командой). Команда вливает свои ветки в `main` через PR на GitHub (`origin`); выкатка — `/deploy_server` на свой сервер, CI — пуш `main` в GitLab (`spirit`), см. «Выкатка».
 - Ветка `miniapp` заморожена на `8fabaa9` (слияние 28.10.2026) — новых коммитов в неё не делаем.
 - Задачи — в ветках `<эпик>-<коротко>` от свежего `main` (например `e9-assist`): сначала `git pull --ff-only` на `main`. Готовую ветку с зелёными тестами сливаем в `main` через `git merge --no-ff`.
-- Пушить в `origin/main` и `spirit/main` — только по явной просьбе пользователя. Перед пушем подтяни `origin/main` и `spirit/main`: команда могла что-то влить. Конфликты — особенно одинаковые номера миграций — решаем до пуша: `makemigrations --check`, у `market` один лист миграций.
+- Пушить в `origin/main` и `spirit/main` и выкатывать на сервер — только по явной просьбе пользователя. Перед пушем подтяни `origin/main` и `spirit/main`: команда могла что-то влить. Конфликты — особенно одинаковые номера миграций — решаем до пуша: `makemigrations --check`, у `market` один лист миграций.
 - Сообщения коммитов — коротко, по-английски, в повелительном наклонении.
 - **Никаких строк `Co-Authored-By` и подписей «Generated with Claude Code»** ни в коммитах, ни в PR — требование пользователя.
 - Не коммить `.env`, базы, архивы и сборки фронтенда.
