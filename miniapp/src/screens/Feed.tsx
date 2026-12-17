@@ -5,7 +5,7 @@ import { api, ApiError, type Category, type ChatSpace, type MarketCard, type Mar
 import { cascadeDelay } from '../chartMotion';
 import { readFeedFilters, updateFeedFilter } from '../feedFilters';
 import { BalancePill } from '../components/BalancePill';
-import { ChatTag } from '../components/ChatTag';
+import { ChatTag, LockIcon } from '../components/ChatTag';
 import { NotificationBell } from '../components/NotificationBell';
 import { MarketCardView } from '../components/MarketCardView';
 import { CardSkeleton } from '../components/Skeleton';
@@ -36,14 +36,17 @@ export function FeedScreen() {
   const [chats, setChats] = useState<ChatSpace[]>(cachedChats);
   // Keep filters in the history entry: opening a market and Back restores them.
   const [params, setParams] = useSearchParams();
-  const { category, sort, query } = readFeedFilters(params);
-  const setFilter = (key: 'sort' | 'category' | 'q', value: string) =>
+  const { scope, category, sort, query } = readFeedFilters(params);
+  const privateFeed = scope === 'chats';
+  const setFilter = (key: 'sort' | 'category' | 'q' | 'scope', value: string) =>
     setParams((current) => updateFeedFilter(current, key, value), { replace: true });
   const [search, setSearch] = useState(() => query.trim());
 
   const [items, setItems] = useState<MarketCard[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
   const [state, setState] = useState<LoadState>('loading');
+  const [loadedScope, setLoadedScope] = useState(scope);
+  const visibleState = loadedScope === scope ? state : 'loading';
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreFailed, setMoreFailed] = useState(false);
@@ -61,7 +64,7 @@ export function FeedScreen() {
       .catch(() => {});
   }, []);
 
-  // Closed chats are not in the feed (spec E8.3); the way into them is this row.
+  // Keep the individual chats available above the public and private feeds.
   useEffect(() => {
     api
       .chats()
@@ -85,27 +88,40 @@ export function FeedScreen() {
     setMoreFailed(false);
     setLoadingMore(false);
     api
-      .markets({ category, q: search, sort, page: 1 })
+      .markets({ scope: privateFeed ? 'chats' : undefined, category, q: search, sort, page: 1 })
       .then((res) => {
         if (gen !== generation.current) return;
         setItems(res.items);
+        setLoadedScope(scope);
         setNextPage(res.next_page);
         setState('ready');
       })
       .catch((err: unknown) => {
         if (gen !== generation.current) return;
+        setLoadedScope(scope);
         setError(err instanceof ApiError ? err.message : 'Что-то пошло не так. Попробуйте ещё раз.');
         setState('error');
       });
-  }, [category, search, sort, attempt]);
+    return () => { generation.current += 1; };
+  }, [scope, privateFeed, category, search, sort, attempt]);
+
+  // On returning to the Mini App, refresh the private section to discover new markets.
+  useEffect(() => {
+    if (!privateFeed) return;
+    const refresh = () => {
+      if (document.visibilityState === 'visible') setAttempt((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [privateFeed]);
 
   const loadMore = useCallback(() => {
-    if (state !== 'ready' || nextPage === null || loadingMore) return;
+    if (visibleState !== 'ready' || nextPage === null || loadingMore) return;
     const gen = generation.current;
     setLoadingMore(true);
     setMoreFailed(false);
     api
-      .markets({ category, q: search, sort, page: nextPage })
+      .markets({ scope: privateFeed ? 'chats' : undefined, category, q: search, sort, page: nextPage })
       .then((res) => {
         if (gen !== generation.current) return;
         setItems((prev) => {
@@ -120,17 +136,17 @@ export function FeedScreen() {
       .finally(() => {
         if (gen === generation.current) setLoadingMore(false);
       });
-  }, [state, nextPage, loadingMore, category, search, sort]);
+  }, [visibleState, nextPage, loadingMore, privateFeed, category, search, sort]);
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || nextPage === null || moreFailed || typeof IntersectionObserver === 'undefined') return;
+    if (visibleState !== 'ready' || !el || nextPage === null || moreFailed || typeof IntersectionObserver === 'undefined') return;
     const observer = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && loadMore(), {
       rootMargin: '400px 0px',
     });
     observer.observe(el);
     return () => observer.disconnect();
-  }, [loadMore, nextPage, moreFailed]);
+  }, [loadMore, nextPage, moreFailed, visibleState]);
 
   const { open, sheet, pendingId } = useTradeSheet({
     onOptimistic: (id, prob) =>
@@ -192,7 +208,7 @@ export function FeedScreen() {
 
   const labels = useMemo(() => new Map(categories.map((c) => [c.slug, c.label])), [categories]);
   const pickCategory = (slug: string) => {
-    if (slug === category) return;
+    if (!privateFeed && slug === category) return;
     tg.HapticFeedback.selection();
     setFilter('category', slug);
   };
@@ -202,7 +218,11 @@ export function FeedScreen() {
     setFilter('sort', key);
   };
 
-  const chips = [{ slug: '', label: 'Все' }, ...categories];
+  const pickPrivate = () => {
+    if (privateFeed) return;
+    tg.HapticFeedback.selection();
+    setFilter('scope', 'chats');
+  };
 
   return (
     <div className="screen feed">
@@ -239,13 +259,29 @@ export function FeedScreen() {
         />
       </div>
 
-      <nav aria-label="Категории" className="chips-row">
-        {chips.map((c) => (
+      <nav aria-label="Разделы и категории" className="chips-row">
+        <button
+          type="button"
+          className={`chip ${!privateFeed && category === '' ? 'is-active' : ''}`}
+          aria-pressed={!privateFeed && category === ''}
+          onClick={() => pickCategory('')}
+        >
+          Все
+        </button>
+        <button
+          type="button"
+          className={`chip chip-private ${privateFeed ? 'is-active' : ''}`}
+          aria-pressed={privateFeed}
+          onClick={pickPrivate}
+        >
+          <LockIcon size={15} /> Приватные
+        </button>
+        {categories.map((c) => (
           <button
-            key={c.slug || 'all'}
+            key={c.slug}
             type="button"
-            className={`chip ${c.slug === category ? 'is-active' : ''}`}
-            aria-pressed={c.slug === category}
+            className={`chip ${!privateFeed && c.slug === category ? 'is-active' : ''}`}
+            aria-pressed={!privateFeed && c.slug === category}
             onClick={() => pickCategory(c.slug)}
           >
             {c.label}
@@ -255,7 +291,9 @@ export function FeedScreen() {
 
       <div className="sort-row">
         <div className="sort-tabs">
-          {SORTS.map((o) => (
+          {privateFeed ? (
+            <span className="sort-tab is-active private-sort-label">Новые</span>
+          ) : SORTS.map((o) => (
             <button
               key={o.key}
               type="button"
@@ -267,16 +305,16 @@ export function FeedScreen() {
             </button>
           ))}
         </div>
-        {state === 'ready' && nextPage === null && items.length > 0 && (
+        {visibleState === 'ready' && nextPage === null && items.length > 0 && (
           <span className="sub sort-count">{pluralize(items.length, 'рынок', 'рынка', 'рынков')}</span>
         )}
       </div>
 
       <div className="screen-body">
         {sort === 'recommended' && <p className="sub recommendation-note">Выбери любимые темы в профиле. <Link to="/profile">Настроить интересы</Link></p>}
-        {state === 'loading' && [0, 1, 2].map((i) => <CardSkeleton key={i} />)}
+        {visibleState === 'loading' && [0, 1, 2].map((i) => <CardSkeleton key={i} />)}
 
-        {state === 'error' && (
+        {visibleState === 'error' && (
           <div className="feed-message" role="alert">
             <p>Не удалось загрузить рынки. {error}</p>
             <button type="button" className="button-secondary" onClick={() => setAttempt((n) => n + 1)}>
@@ -285,11 +323,15 @@ export function FeedScreen() {
           </div>
         )}
 
-        {state === 'ready' && items.length === 0 && (
-          <div className="feed-message sub">Ничего не нашли. Попробуй другую категорию или запрос.</div>
+        {visibleState === 'ready' && items.length === 0 && (
+          <div className="feed-message sub">
+            {privateFeed
+              ? (search ? 'Ничего не нашли среди приватных рынков.' : 'В твоих чатах пока нет доступных рынков.')
+              : 'Ничего не нашли. Попробуй другую категорию или запрос.'}
+          </div>
         )}
 
-        {state === 'ready' &&
+        {visibleState === 'ready' &&
           items.map((m, i) => (
             <MarketCardView
               key={m.id}
@@ -300,12 +342,12 @@ export function FeedScreen() {
               drawDelay={cascadeDelay(i)}
               onTrade={onTrade}
               onStar={onStar}
-              onImpression={onImpression}
-              onOpen={onOpen}
+              onImpression={privateFeed ? undefined : onImpression}
+              onOpen={privateFeed ? undefined : onOpen}
             />
           ))}
 
-        {state === 'ready' && nextPage !== null && (
+        {visibleState === 'ready' && nextPage !== null && (
           <div ref={sentinel}>
             {moreFailed ? (
               <div className="feed-message">

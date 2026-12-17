@@ -59,6 +59,7 @@ def http(msg):
 @pytest.fixture(autouse=True)
 def config(settings):
     settings.FEED_DRAFTS_ENABLED = True
+    settings.AUTO_MARKET_TOPIC = "general"  # keep the original workflow tests in legacy mode
     settings.AI_RESOLVE_API_KEY = "k"
     settings.AI_RESOLVE_MODEL = "m"
     settings.AI_RESOLVE_URL = "https://llm.example/api/v1"
@@ -417,3 +418,40 @@ def test_only_moderators_and_only_feed_drafts(telegram, draft, anya):
     MarketDraft.objects.filter(pk=draft.pk).update(feed=False)
     press("create", draft, 123)
     assert alerts(telegram)[-1] == fd.ALERT_NOT_FOUND and Question.objects.count() == 0
+
+
+def test_cs2_daily_drafts_drop_football_and_hockey(settings):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    cs = item(0, question="Победит ли NAVI в матче CS2 на IEM 26 ноября?", category="games")
+    hockey = item(2, question="Победит ли СКА в хоккейном матче 26 ноября?", category="games")
+    count, post = run(message([item(1), hockey, cs]))
+    assert count == 1 and drafts()[0].title == cs["question"]
+    assert last_run().props["dropped"] == {"off_topic": 2}
+    assert "Counter-Strike 2" in post.call_args.kwargs["json"]["messages"][0]["content"]
+
+
+def test_cs2_daily_drafts_drop_non_tournament_topics(settings):
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    patch = item(0, question="Выйдет ли обновление CS2 до турнира IEM?", category="games")
+    assert run(message([patch]))[0] == 0
+    assert last_run().props["dropped"] == {"off_topic": 1}
+
+
+def test_esports_daily_drafts_accept_dota_and_not_physical_sport(settings):
+    settings.AUTO_MARKET_TOPIC = "esports"
+    dota = item(0, question="Победит ли Team Spirit в финале турнира Dota 2?", category="games")
+    assert run(message([dota, item(1)]))[0] == 1
+    assert drafts()[0].title == dota["question"]
+
+
+def test_old_off_topic_draft_not_reoffered_or_created(settings, telegram, anya):
+    # It was generated before the topic was switched, but hasn't yet been published.
+    run(message([item(1)]))
+    old = drafts()[0]
+    settings.AUTO_MARKET_TOPIC = "cs2"
+    assert fd.deliver() == 0
+    press("create", old)
+    old.refresh_from_db()
+    anya.refresh_from_db()
+    assert old.question_id is None and anya.balance == Decimal(1000)
+    assert any("теме автоматических рынков" in text for text in alerts(telegram))

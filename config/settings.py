@@ -132,6 +132,14 @@ CHAT_MEMBER_CHECK_MINUTES = 10  # getChatMember answer is trusted this long
 CHAT_DAILY_POSTS = 5            # bot messages per chat per Moscow day
 CHAT_DISPUTE_HOURS = 48         # chat admins silent this long -> the dispute goes to the project team
 CHAT_ANNOUNCE_PARTICIPANTS = 3  # an unannounced chat market is announced once this many chat members bet (spec E8.4)
+# Per-chat opt-in is still required; no messages collected merely by setting this flag.
+CHAT_AUTO_MARKETS_ENABLED = os.environ.get("CHAT_AUTO_MARKETS_ENABLED", "0") == "1"
+CHAT_AUTO_MARKETS_HOUR = 20    # Moscow time; at most one attempt per chat and calendar day
+CHAT_AUTO_MARKETS_MIN_MESSAGES = 5
+CHAT_AUTO_MARKETS_MAX_MESSAGES = 40
+CHAT_AUTO_MARKETS_MAX_STORED = 80
+CHAT_AUTO_MARKETS_HORIZON_DAYS = 14
+CHAT_AUTO_MARKETS_SUBSIDY = 40  # platform virtual coins; never debits a user
 CHAT_DRAFT_HOURS = 24           # a /market draft lives this long (spec E9.4)
 # 1-on-1 challenges (spec E11, phase 3e). The stake also obeys the trade limit (TRADE_LIMIT_SHARE, MAX_TRADE).
 CHALLENGE_MIN_STAKE = 10
@@ -174,6 +182,9 @@ FORECAST_BONUS_MIN_TRADE = 10
 # Feed drafts (spec E9.6, T57): once a day after FEED_DRAFTS_HOUR (Moscow) the AI-outcome model with web search
 # offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
 FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
+# Shared scope for news markets and automatic daily feed proposals.
+# cs2 (default) / esports / general (legacy behavior, explicit opt-in).
+AUTO_MARKET_TOPIC = os.environ.get("AUTO_MARKET_TOPIC", "cs2").strip().lower()
 FEED_DRAFTS_PER_DAY = 5
 FEED_DRAFTS_HORIZON_DAYS = 14
 FEED_DRAFTS_HOUR = 9
@@ -221,7 +232,22 @@ PREMODERATION_ENABLED = os.environ.get("PREMODERATION_ENABLED", "1") == "1"
 PREMODERATION_MODEL = os.environ.get("PREMODERATION_MODEL", LLM_MODEL)
 PREMODERATION_API_KEY = os.environ.get("PREMODERATION_API_KEY", LLM_API_KEY)
 PREMODERATION_URL = os.environ.get("PREMODERATION_URL", LLM_BASE_URL)
-PREMODERATION_LINK_HOSTS = {"github.com", "api.github.com", "docs.python.org"}
+PREMODERATION_LINK_HOSTS = {"github.com", "api.github.com", "docs.python.org"} | {
+    host.strip().lower() for host in os.environ.get("PREMODERATION_EXTRA_LINK_HOSTS", "").split(",") if host.strip()
+}
+
+# RSS/Atom news markets (operator-configured, public feeds; no crawling article pages).
+NEWS_ENABLED = os.environ.get("NEWS_ENABLED", "0") == "1"
+NEWS_FEEDS = tuple(url.strip() for url in os.environ.get("NEWS_FEEDS", "").split(",") if url.strip())
+if not NEWS_FEEDS and AUTO_MARKET_TOPIC != "general":
+    NEWS_FEEDS = ("https://www.hltv.org/rss/news",)
+NEWS_MAX_AGE_DAYS = 3
+NEWS_MAX_PER_RUN = max(1, int(os.environ.get("NEWS_MAX_PER_RUN", "5")))
+NEWS_HORIZON_DAYS = 30
+NEWS_RETRY_MINUTES = 30
+NEWS_MAX_ATTEMPTS = 3
+NEWS_TIMEOUT = 15
+
 
 # Outcome from AI for public events (spec E4, phase 3e). Off until a model with web search is chosen.
 AI_RESOLVE_ENABLED = os.environ.get("AI_RESOLVE_ENABLED", "0") == "1"

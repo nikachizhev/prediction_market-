@@ -162,6 +162,9 @@ class Group(models.Model):
     assist_enabled = models.BooleanField("ИИ-помощник", default=True)
     # The bot warned the chat that /market sends the replied message to the AI helper (spec E9.4).
     assist_warned_at = models.DateTimeField(null=True, blank=True)
+    # Consent timestamp: no chat text is collected before an admin enables this.
+    auto_markets_since = models.DateTimeField(null=True, blank=True)
+    auto_markets_last_run = models.DateTimeField(null=True, blank=True)
 
     @property
     def is_chat(self) -> bool:
@@ -185,6 +188,18 @@ class GroupMembership(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["group", "trader"], name="unique_group_member")]
+
+
+class ChatMarketMessage(models.Model):
+    """Short-lived text only, scoped to one explicitly enabled chat; no sender identity."""
+    group = models.ForeignKey(Group, on_delete=models.CASCADE, related_name="auto_market_messages")
+    message_id = models.BigIntegerField()
+    text = models.CharField(max_length=400)
+    received_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["group", "message_id"], name="unique_auto_chat_message")]
+        indexes = [models.Index(fields=["group", "received_at"])]
 
 
 # Bot notification types a user can switch off in the profile (spec E6.3). Order = order in the settings screen.
@@ -324,6 +339,8 @@ class Question(models.Model):
         MANUAL = "manual", "Вручную"
         GITHUB = "github", "GitHub"
         ABTEST = "abtest", "A/B-тест"
+        NEWS = "news", "Новости"
+        CHAT_AUTO = "chat_auto", "Авто-рынок чата"
 
     class Status(models.TextChoices):
         OPEN = "open", "Открыт"
