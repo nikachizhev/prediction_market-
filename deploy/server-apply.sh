@@ -58,7 +58,8 @@ ENV
 
 	cd "$APP"
 	systemctl enable --now docker pm-db >/dev/null 2>&1
-	systemctl restart pm-db
+	# start, not restart: restarting pm-db also restarts every unit that Requires= it.
+	systemctl start pm-db
 	bash "$APP/deploy/backup.sh" predeploy || { echo "Pre-deploy backup failed: not migrating."; exit 1; }
 	as_pm "$VENV/bin/python" manage.py migrate --noinput
 	as_pm "$VENV/bin/python" manage.py collectstatic --noinput -v 0

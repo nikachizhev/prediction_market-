@@ -114,6 +114,7 @@ def test_the_model_gets_only_the_market_text_and_a_web_search_tool(market):
     with override_settings(AI_RESOLVE_ENGINE="exa"):
         body = ai.request_body(market)
     assert body["tools"] == [{"type": "openrouter:web_search", "parameters": {"engine": "exa", "max_results": 5}}]
+    assert body["reasoning"] == {"effort": "low"} and body["max_tokens"] == 2000
     sent = json.dumps(body, ensure_ascii=False)
     assert "Победит ли Зенит" in sent and "протокол лиги" in sent
     assert str(CREATOR) not in sent and "Автор" not in sent
