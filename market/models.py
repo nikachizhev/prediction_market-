@@ -324,6 +324,7 @@ class Question(models.Model):
         MANUAL = "manual", "Вручную"
         GITHUB = "github", "GitHub"
         ABTEST = "abtest", "A/B-тест"
+        NEWS = "news", "Новости"
 
     class Status(models.TextChoices):
         OPEN = "open", "Открыт"

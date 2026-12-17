@@ -221,7 +221,20 @@ PREMODERATION_ENABLED = os.environ.get("PREMODERATION_ENABLED", "1") == "1"
 PREMODERATION_MODEL = os.environ.get("PREMODERATION_MODEL", LLM_MODEL)
 PREMODERATION_API_KEY = os.environ.get("PREMODERATION_API_KEY", LLM_API_KEY)
 PREMODERATION_URL = os.environ.get("PREMODERATION_URL", LLM_BASE_URL)
-PREMODERATION_LINK_HOSTS = {"github.com", "api.github.com", "docs.python.org"}
+PREMODERATION_LINK_HOSTS = {"github.com", "api.github.com", "docs.python.org"} | {
+    host.strip().lower() for host in os.environ.get("PREMODERATION_EXTRA_LINK_HOSTS", "").split(",") if host.strip()
+}
+
+# RSS/Atom news markets (operator-configured, public feeds; no crawling article pages).
+NEWS_ENABLED = os.environ.get("NEWS_ENABLED", "0") == "1"
+NEWS_FEEDS = tuple(url.strip() for url in os.environ.get("NEWS_FEEDS", "").split(",") if url.strip())
+NEWS_MAX_AGE_DAYS = 3
+NEWS_MAX_PER_RUN = max(1, int(os.environ.get("NEWS_MAX_PER_RUN", "5")))
+NEWS_HORIZON_DAYS = 30
+NEWS_RETRY_MINUTES = 30
+NEWS_MAX_ATTEMPTS = 3
+NEWS_TIMEOUT = 15
+
 
 # Outcome from AI for public events (spec E4, phase 3e). Off until a model with web search is chosen.
 AI_RESOLVE_ENABLED = os.environ.get("AI_RESOLVE_ENABLED", "0") == "1"

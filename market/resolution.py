@@ -79,6 +79,13 @@ def tick(now=None) -> dict:
             "moves": 0, "closing": 0, "sent": 0, "skipped": 0, "failed": 0, "postponed": 0}
     bot = _bot()
 
+    # Platform-owned news markets have no creator to notify. Close them on time;
+    # a moderator determines the outcome using the ordinary admin result action.
+    for q in Question.objects.filter(source_type=Question.Source.NEWS,
+                                     status=Question.Status.OPEN, deadline__lte=now):
+        services.close_betting(q)
+        done["closed"] += 1
+
     for q in user_markets().filter(status=Question.Status.OPEN, deadline__lte=now):
         services.close_betting(q)
         done["closed"] += 1

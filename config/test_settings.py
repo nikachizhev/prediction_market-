@@ -9,3 +9,6 @@ PREMODERATION_ENABLED = False
 PREMODERATION_API_KEY = ""
 # The old site keeps its tests until it is removed; config/urls.py reads this at import.
 LEGACY_SITE_ENABLED = True
+
+NEWS_ENABLED = False
+NEWS_FEEDS = ()
