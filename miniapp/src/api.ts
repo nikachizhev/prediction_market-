@@ -288,7 +288,36 @@ export interface NoticesResponse {
 
 export type MarketSort = 'recommended' | 'hot' | 'new' | 'soon';
 export type MarketScope = 'public' | 'chats';
+export type FeedScope = MarketScope | 'news';
+export type NewsSort = 'recommended' | 'fresh' | 'soon';
+export type NewsReaction = 'like' | 'dislike' | null;
 export type HistoryPeriod = 'd' | 'w' | 'm' | 'all';
+
+export interface NewsItem {
+  id: number;
+  title: string;
+  summary: string;
+  ai_summary: string;
+  tags: string[];
+  category: string;
+  source_name: string;
+  source_host: string;
+  url: string;
+  image_url: string | null;
+  published_at: string;
+  reason: string;
+  reaction: NewsReaction;
+  opened: boolean;
+  likes_count: number;
+  market: MarketCard | null;
+}
+
+export interface NewsFeedResponse {
+  items: NewsItem[];
+  next_page: number | null;
+  hidden_count: number;
+  muted_sources: string[];
+}
 
 export interface MineResponse {
   positions: (MarketCard & { position: Position })[];
@@ -734,6 +763,25 @@ export const api = {
 
   markets: (params: { scope?: MarketScope; category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
     request<{ items: MarketCard[]; next_page: number | null }>('GET', withQuery('/markets', params)),
+
+  news: (params: { category?: string; q?: string; sort?: NewsSort; page?: number } = {}) =>
+    request<NewsFeedResponse>('GET', withQuery('/news', params)),
+
+  reactNews: (id: number, reaction: NewsReaction) =>
+    request<{ id: number; reaction: NewsReaction; likes_count: number }>('POST', `/news/${id}/react`, {
+      reaction: reaction ?? '',
+    }),
+
+  openNews: (id: number) => request<{ id: number; opened: boolean }>('POST', `/news/${id}/open`),
+
+  dismissNews: (id: number, mute_source = false) =>
+    request<{ id: number; dismissed: boolean; muted_source: string | null; hidden_count: number; muted_sources: string[] }>(
+      'POST',
+      `/news/${id}/dismiss`,
+      { mute_source },
+    ),
+
+  resetHiddenNews: () => request<{ ok: true; restored: number; unmuted: number }>('POST', '/news/reset-hidden'),
 
   market: (id: number) => request<MarketDetail>('GET', `/markets/${id}`),
 

@@ -3,7 +3,7 @@ import time
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections
-from sources.news import sync_news
+from sources.news import enrich_news, sync_news
 
 
 class Command(BaseCommand):
@@ -11,6 +11,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--loop", type=int, default=0, metavar="SECONDS")
+        parser.add_argument("--enrich", action="store_true", help="Also generate AI Zen summaries and tags.")
 
     def handle(self, *args, **opts):
         interval = opts["loop"]
@@ -20,7 +21,10 @@ class Command(BaseCommand):
             while True:
                 close_old_connections()
                 try:
-                    self.stdout.write(str(sync_news()))
+                    stats = sync_news()
+                    if opts["enrich"]:
+                        stats["enriched"] = enrich_news()
+                    self.stdout.write(str(stats))
                 except Exception:
                     if not interval:
                         raise

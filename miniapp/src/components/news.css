@@ -1,0 +1,343 @@
+/* Atmospheric Zen Predictions poster cards (m.dzen.ru/predictions vibe) for Mini App. */
+
+.chip-news {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.zen-poster {
+  position: relative;
+  border-radius: 22px;
+  overflow: hidden;
+  min-height: 236px;
+  color: #ffffff;
+  background: #141a26;
+  box-shadow: 0 10px 28px rgba(10, 14, 24, 0.18);
+  transition: transform 0.16s ease, opacity 0.2s ease;
+}
+
+.zen-poster.is-disliked {
+  opacity: 0.62;
+}
+
+/* 6 curated atmospheric mesh palettes (zero external images needed). */
+.zen-vibe-0 {
+  background:
+    radial-gradient(110% 85% at 15% 15%, rgba(62, 134, 214, 0.72) 0%, transparent 58%),
+    radial-gradient(95% 80% at 88% 42%, rgba(214, 72, 92, 0.68) 0%, transparent 62%),
+    radial-gradient(90% 70% at 40% 72%, rgba(84, 152, 232, 0.55) 0%, transparent 60%),
+    linear-gradient(160deg, #1b2f52 0%, #172338 55%, #111827 100%);
+}
+
+.zen-vibe-1 {
+  background:
+    radial-gradient(100% 80% at 55% 8%, rgba(168, 38, 62, 0.72) 0%, transparent 58%),
+    radial-gradient(90% 80% at 15% 40%, rgba(18, 128, 114, 0.52) 0%, transparent 62%),
+    linear-gradient(165deg, #0d2b2a 0%, #091e1c 56%, #071413 100%);
+}
+
+.zen-vibe-2 {
+  background:
+    radial-gradient(105% 80% at 72% 18%, rgba(208, 145, 58, 0.72) 0%, transparent 60%),
+    radial-gradient(90% 75% at 22% 45%, rgba(145, 112, 46, 0.52) 0%, transparent 62%),
+    linear-gradient(160deg, #2d2614 0%, #1c1a10 58%, #12120c 100%);
+}
+
+.zen-vibe-3 {
+  background:
+    radial-gradient(105% 80% at 82% 18%, rgba(139, 92, 246, 0.72) 0%, transparent 58%),
+    radial-gradient(95% 80% at 18% 45%, rgba(56, 189, 248, 0.45) 0%, transparent 62%),
+    linear-gradient(160deg, #1e1640 0%, #15142d 56%, #0d0f1d 100%);
+}
+
+.zen-vibe-4 {
+  background:
+    radial-gradient(100% 80% at 25% 18%, rgba(16, 185, 129, 0.62) 0%, transparent 58%),
+    radial-gradient(95% 80% at 84% 48%, rgba(59, 130, 246, 0.56) 0%, transparent 62%),
+    linear-gradient(160deg, #0e2e2b 0%, #0f1f2e 58%, #0a1420 100%);
+}
+
+.zen-vibe-5 {
+  background:
+    radial-gradient(105% 80% at 76% 18%, rgba(234, 88, 12, 0.68) 0%, transparent 58%),
+    radial-gradient(90% 80% at 18% 44%, rgba(190, 24, 93, 0.52) 0%, transparent 62%),
+    linear-gradient(160deg, #33191e 0%, #221319 56%, #140d11 100%);
+}
+
+.zen-poster-glow {
+  position: absolute;
+  inset: -25%;
+  background: radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.14), transparent 46%);
+  filter: blur(26px);
+  pointer-events: none;
+}
+
+.zen-poster-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(6, 9, 15, 0.14) 0%,
+    rgba(6, 9, 15, 0.28) 38%,
+    rgba(6, 9, 15, 0.84) 76%,
+    rgba(6, 9, 15, 0.94) 100%
+  );
+  pointer-events: none;
+}
+
+.zen-poster-inner {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 236px;
+  padding: 15px 16px 16px;
+  gap: 14px;
+}
+
+.zen-poster-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.zen-glass-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(15, 20, 30, 0.38);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.94);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.zen-glass-pill.is-open {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.zen-poster-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.zen-glass-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(15, 20, 30, 0.36);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.zen-glass-icon.is-liked {
+  background: rgba(59, 130, 246, 0.55);
+  border-color: rgba(147, 197, 253, 0.7);
+}
+
+.zen-glass-icon.is-disliked {
+  background: rgba(220, 38, 38, 0.52);
+  border-color: rgba(252, 165, 165, 0.7);
+}
+
+.zen-poster-popover {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(15, 20, 30, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.zen-pop-btn {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.zen-pop-btn.is-danger {
+  color: #fca5a5;
+  border-color: rgba(252, 165, 165, 0.32);
+}
+
+.zen-brief-drawer {
+  padding: 12px 13px;
+  border-radius: 15px;
+  background: rgba(11, 15, 24, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.zen-brief-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.zen-brief-ai {
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.zen-brief-title {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: #ffffff;
+}
+
+.zen-brief-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.42;
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.zen-brief-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11.5px;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.zen-brief-tags span {
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.zen-brief-link {
+  align-self: flex-start;
+  border: 0;
+  padding: 2px 0;
+  background: transparent;
+  color: #93c5fd;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.zen-poster-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.zen-poster-reason {
+  font-size: 12px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.74);
+  letter-spacing: 0.01em;
+}
+
+.zen-poster-question {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.28;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.zen-poster-link {
+  color: #ffffff;
+  text-decoration: none;
+}
+
+.zen-poster-meta {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.74);
+  margin-bottom: 4px;
+}
+
+.zen-poster-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.zen-vote-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: rgba(235, 239, 244, 0.9);
+  color: #111418;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.zen-vote-btn:active:not(:disabled) {
+  transform: scale(0.98);
+  background: #ffffff;
+}
+
+.zen-vote-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.zen-vote-single {
+  background: rgba(235, 239, 244, 0.88);
+}
+
+.news-hidden-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 13px;
+  color: var(--sub);
+}
+
+.news-hidden-reset {
+  border: 0;
+  background: transparent;
+  color: var(--yes);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 2px 4px;
+}

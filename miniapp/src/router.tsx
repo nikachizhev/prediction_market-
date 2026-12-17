@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { createBrowserRouter, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Backdrop } from './components/Backdrop';
 import { look } from './look';
 import { BalancePill } from './components/BalancePill';
@@ -148,6 +148,7 @@ export const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { path: '/', element: <FeedScreen /> },
+        { path: '/news', element: <Navigate to="/?scope=news" replace /> },
         { path: '/mine', element: <MineScreen /> },
         { path: '/create', element: <CreateScreen /> },
         { path: '/rating', element: <RatingScreen /> },
