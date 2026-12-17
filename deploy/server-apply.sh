@@ -83,7 +83,10 @@ ENV
 	fi
 
 	sleep 3
-	systemctl --no-pager --lines=0 status pm-db "${services[@]}" caddy | grep -E '^. |Active:' || true
+	local unit
+	for unit in pm-db "${services[@]}" caddy; do
+		printf '%-20s %s\n' "$unit" "$(systemctl is-active "$unit" || true)"
+	done
 	echo "Revision: $(cat "$APP/REVISION" 2>/dev/null || echo unknown)"
 	curl -s -o /dev/null -w "Local /app/: HTTP %{http_code}\n" http://127.0.0.1:8000/app/ || true
 }
