@@ -3,6 +3,7 @@ import { memo, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import type { MarketCard, Position, Side, SubmarketCard } from '../api';
 import { formatCompact, formatEnds, formatMoney, pluralize } from '../format';
+import { statusView } from '../market';
 import { positionSummary, sideLabel, splitPercents } from '../trade';
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChatTag } from './ChatTag';
@@ -55,6 +56,7 @@ export const MarketCardView = memo(function MarketCardView({
   const delta = Math.round(market.change_24h);
   const up = delta >= 0;
   const mine = positionSummary(position);
+  const closedChat = Boolean(market.chat && market.status !== 'open');
 
   return (
     <article ref={article} className="card market-card" aria-busy={pending || undefined}>
@@ -98,7 +100,7 @@ export const MarketCardView = memo(function MarketCardView({
         <MultiCardContent
           market={market}
           submarkets={market.submarkets}
-          pending={pending}
+          pending={pending || closedChat}
           onTrade={onTrade}
         />
       ) : (
@@ -126,15 +128,21 @@ export const MarketCardView = memo(function MarketCardView({
             </div>
           )}
 
-          <div className="market-actions">
+          {!closedChat && <div className="market-actions">
             <button type="button" className="side-button is-yes" disabled={pending} onClick={() => onTrade(market, 'yes')}>
               ДА · {pct.yes}%
             </button>
             <button type="button" className="side-button is-no" disabled={pending} onClick={() => onTrade(market, 'no')}>
               НЕТ · {pct.no}%
             </button>
-          </div>
+          </div>}
         </>
+      )}
+      {closedChat && (
+        <div className="sub market-people">
+          {statusView(market.status).label}
+          {market.outcome && market.status === 'resolved' ? ` · Итог: ${sideLabel(market.outcome)}` : ''}
+        </div>
       )}
     </article>
   );

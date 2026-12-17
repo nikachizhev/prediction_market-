@@ -572,6 +572,18 @@ h1 {
   cursor: pointer;
 }
 
+.chip-private {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sort-tab.private-sort-label {
+  display: inline-flex;
+  align-items: center;
+  cursor: default;
+}
+
 .chip.is-active {
   border-color: var(--ink);
   background: var(--ink);

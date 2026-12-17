@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, type MarketCard, type MarketDetail, type Me, type TradeResult } from './api';
 import {
   acceptedMessage,
@@ -92,6 +92,13 @@ describe('stake limits', () => {
 });
 
 describe('when the panel cannot open', () => {
+  // The fixture's December 2026 market must not expire as the real calendar advances.
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-10-25T12:00:00+03:00'));
+  });
+  afterEach(() => vi.useRealTimers());
+
   it('blocks the creator and closed markets', () => {
     expect(tradeBlockReason(detail({ is_creator: true, can_trade: false }))).toMatch(/Создатель рынка/);
     expect(tradeBlockReason(detail({ status: 'closed', can_trade: false }))).toMatch(/закрыт/);

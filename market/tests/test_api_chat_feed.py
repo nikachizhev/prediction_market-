@@ -75,7 +75,7 @@ def make_market(group, creator, title, *, category="study", status=None,
         deadline=now + timedelta(days=7),
         resolves_at=now + timedelta(days=8),
         resolved_at=now - timedelta(days=resolved_days_ago) if resolved_days_ago is not None else None,
-        initial_prob=0.5, prob=0.5, b=100,
+        initial_prob=0.5, b=100,
     )
     if created_hours_ago:
         Question.objects.filter(pk=q.pk).update(created_at=now - timedelta(hours=created_hours_ago))
@@ -88,7 +88,7 @@ def make_public(creator, title="Публичный"):
         title=title, resolution_criteria="x", category="study",
         kind=Question.Kind.LMSR, status=Question.Status.OPEN, creator=creator,
         publication_state="approved", deadline=timezone.now() + timedelta(days=7),
-        initial_prob=0.5, prob=0.5, b=100,
+        initial_prob=0.5, b=100,
     )
 
 
@@ -173,3 +173,41 @@ def test_scope_missing_keeps_public_feed(anya):
 
     code, data = anya.get("markets")
     assert code == 200 and [m["title"] for m in data["items"]] == ["Публичный"]
+
+def test_stale_membership_rechecked(anya):
+    chat = make_chat(trader(1001))
+    make_market(chat, trader(1001), "Рынок")
+    GroupMembership.objects.filter(trader=trader(1001), group=chat).update(
+        checked_at=timezone.now() - timedelta(days=1))
+    with patch("market.telegram.api", return_value={"status": "left"}) as telegram_api:
+        code, data = anya.get("markets", scope="chats")
+    assert code == 200 and data["items"] == [] and data["total"] == 0
+    assert telegram_api.call_args.args[0] == "getChatMember"
+    assert GroupMembership.objects.get(trader=trader(1001), group=chat).status == "left"
+
+
+def test_hidden_and_unapproved_not_in_private_feed(anya):
+    chat = make_chat(trader(1001))
+    owner = trader(1001)
+    hidden = make_market(chat, owner, "Скрытый")
+    Question.objects.filter(pk=hidden.pk).update(hidden_at=timezone.now())
+    pending = make_market(chat, owner, "Не опубликован")
+    Question.objects.filter(pk=pending.pk).update(publication_state="pending")
+    parent = make_market(chat, owner, "Основной")
+    child = make_market(chat, owner, "Вариант")
+    Question.objects.filter(pk=child.pk).update(parent=parent)
+    code, data = anya.get("markets", scope="chats")
+    assert code == 200 and [m["id"] for m in data["items"]] == [parent.pk]
+
+
+def test_scope_chats_fixed_newest_across_chats(anya):
+    owner = trader(1001)
+    a = make_chat(owner, code="a")
+    b = make_chat(owner, code="b")
+    old = make_market(a, owner, "Старый", created_hours_ago=20)
+    middle = make_market(b, owner, "Средний", created_hours_ago=10)
+    latest = make_market(a, owner, "Последний", created_hours_ago=1)
+    code, data = anya.get("markets", scope="chats", sort="recommended")
+    assert code == 200
+    assert [m["id"] for m in data["items"]] == [latest.pk, middle.pk, old.pk]
+    assert all("recommendation_reason" not in m for m in data["items"])
