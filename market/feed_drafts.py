@@ -257,7 +257,7 @@ def ask_model(now: datetime, trends: list[dict] | None = None, youtube: list[dic
               count: int | None = None) -> dict:
     try:
         response = requests.post(f"{settings.AI_RESOLVE_URL.rstrip('/')}/chat/completions",
-                                 json=request_body(now, trends, youtube, count), timeout=(5, settings.AI_RESOLVE_TIMEOUT),
+                                 json=request_body(now, trends, youtube, count), timeout=(5, settings.FEED_DRAFTS_TIMEOUT),
                                  headers={"Authorization": f"Bearer {settings.AI_RESOLVE_API_KEY}"})
         response.raise_for_status()
         message = response.json()["choices"][0]["message"]
