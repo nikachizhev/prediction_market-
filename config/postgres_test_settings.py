@@ -5,6 +5,11 @@ from .settings import *
 
 DATABASES['default']['TEST'] = {'NAME': os.environ.get('SAFETY_TEST_DATABASE', 'test_prediction_market_'+uuid4().hex)}
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
+# A developer's .env may hold the production bot tokens: tests must never reach Telegram or GitHub
+# with them (an unmocked call left a live keep-alive connection that broke the transport tests).
+TELEGRAM_BOT_TOKEN = ""
+MODERATION_BOT_TOKEN = ""
+GITHUB_TOKEN = ""
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""
 # The daily digest never goes out from tests; test_daily_digest.py turns it on with a mocked bot.

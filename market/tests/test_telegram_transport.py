@@ -1,6 +1,7 @@
 """Telegram-only IPv4 dialing, TLS identity, and separate connect/read deadlines."""
 import socket
 import ssl
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import Mock, patch
 
@@ -119,7 +120,11 @@ def test_network_errors_do_not_expose_token_or_retry_send(error):
 
 
 @override_settings(TELEGRAM_BOT_TOKEN='test-token')
-def test_failed_post_connection_is_not_automatically_retried():
+def test_failed_post_connection_is_not_automatically_retried(monkeypatch):
+    from market import telegram_transport
+
+    # A fresh pool: a keep-alive connection left by an earlier test would be reused without dialing.
+    monkeypatch.setattr(telegram_transport, '_local', threading.local())
     resolved = [(socket.AF_INET, socket.SOCK_STREAM, 6, '', ('192.0.2.1', 443))]
     with patch('socket.getaddrinfo', return_value=resolved), \
          patch('urllib3.util.connection.create_connection', side_effect=socket.timeout()) as dial:
