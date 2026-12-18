@@ -98,7 +98,7 @@ export interface GiveawayMe {
 export interface GiveawayState extends GiveawayAnnouncement {
   collecting: boolean;
   organizer: string;
-  /** How the prizes come, e.g. "GTA 6 — на диске для PlayStation 5."; may be empty. */
+  /** How the prizes come, e.g. "GTA: San Andreas — на диске для PC."; may be empty. */
   prizes_note: string;
   rules: GiveawayRules;
   me: GiveawayMe;

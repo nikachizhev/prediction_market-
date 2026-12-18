@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, type GiveawayAnnouncement, type GiveawayState } from '../api';
 import { contestLeft } from '../contest';
-import { moscowDate, ticketsLabel } from '../giveaway';
+import { moscowDate, prizeList, ticketsLabel } from '../giveaway';
 import { shareInvite } from '../invite';
 import './giveaway.css';
 
@@ -30,7 +30,7 @@ export function GiveawayBanner({ giveaway, referralLink }: { giveaway: GiveawayA
         : `Сделай ${state.rules.min_forecasts} прогнозов, чтобы участвовать · осталось ${left}`;
   return (
     <section aria-label="Розыгрыш" className="card giveaway-banner">
-      <h2 className="giveaway-banner-title">Розыгрыш {giveaway.prizes.join(' и ')}</h2>
+      <h2 className="giveaway-banner-title">Розыгрыш {prizeList(giveaway.prizes)}</h2>
       <p className="giveaway-banner-status">{status}</p>
       <div className="giveaway-actions">
         <button type="button" className="button-primary is-ink giveaway-main" onClick={() => navigate('/giveaway')}>

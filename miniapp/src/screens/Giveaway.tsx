@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { api, ApiError, type GiveawayState } from '../api';
 import { Skeleton } from '../components/Skeleton';
 import { contestLeft } from '../contest';
-import { missingToPlay, moscowDate, rulesText, ticketRows, ticketsLabel } from '../giveaway';
+import { missingToPlay, moscowDate, prizeList, rulesText, ticketRows, ticketsLabel } from '../giveaway';
 import { plural, pluralize } from '../format';
 import { shareInvite } from '../invite';
 import { useSession } from '../session';
@@ -79,7 +79,7 @@ export function GiveawayScreen() {
 
   return (
     <div className="screen giveaway">
-      <h1 className="giveaway-title">Розыгрыш {data.prizes.join(' и ')}</h1>
+      <h1 className="giveaway-title">Розыгрыш {prizeList(data.prizes)}</h1>
       <p className="sub giveaway-dates">
         {left ? `Билеты копятся ещё ${left}` : 'Приём билетов закрыт'} · жребий {moscowDate(data.draw_at, true)} МСК
       </p>

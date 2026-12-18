@@ -195,13 +195,15 @@ BROADCAST_RATE = 20
 # profit winners itself on Monday.
 CONTEST_ENDS_AT = os.environ.get("CONTEST_ENDS_AT", "2026-12-20T23:59:59+03:00")
 
-# Giveaway (decided 18.12.2026, an exception to spec E5 «no prizes of value»): iPhone 16 and GTA 6 drawn by lot
+# Giveaway (decided 18.12.2026, an exception to spec E5 «no prizes of value»): the prizes are drawn by lot
 # among active players. Tickets come for activity, never for how forecasts turned out (market/giveaway.py).
 GIVEAWAY_STARTS_AT = os.environ.get("GIVEAWAY_STARTS_AT", "2026-12-18T00:00:00+03:00")
 GIVEAWAY_ENDS_AT = os.environ.get("GIVEAWAY_ENDS_AT", "2026-12-30T23:59:59+03:00")  # empty — no giveaway
 GIVEAWAY_DRAW_AT = os.environ.get("GIVEAWAY_DRAW_AT", "2026-12-31T18:00:00+03:00")
-GIVEAWAY_PRIZES = ("iPhone 16", "GTA 6")  # drawn in this order, one prize per person
-GIVEAWAY_PRIZES_NOTE = os.environ.get("GIVEAWAY_PRIZES_NOTE", "GTA 6 — на диске для PlayStation 5.")
+# Drawn in this order, one prize per person (changed 18.12.2026 from iPhone 16 and GTA 6 to a 2006–07 set).
+GIVEAWAY_PRIZES = ("iPhone SE", "GTA: San Andreas", "Motorola RAZR V3")
+GIVEAWAY_PRIZES_NOTE = os.environ.get(
+    "GIVEAWAY_PRIZES_NOTE", "GTA: San Andreas — на диске для PC, Motorola RAZR V3 — та самая раскладушка, в рабочем состоянии.")
 GIVEAWAY_ORGANIZER = os.environ.get("GIVEAWAY_ORGANIZER", "команда проекта «Рынок прогнозов»")
 GIVEAWAY_MIN_STAKE = 10         # a forecast: one purchase of at least this many coins...
 GIVEAWAY_MIN_FORECASTS = 5      # ...to take part: this many forecasts
