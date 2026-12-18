@@ -50,9 +50,10 @@ PROMPT_TITLES = 100                 # open feed markets named to the model
 COMPARE_TITLES = 500                # open feed markets compared locally, as in similar.py
 # DeepSeek V4.1 thinks before answering; unbounded, it spent 3–9k tokens on thinking and left no answer
 # (finish_reason "length", 17.12.2026). With thinking off it writes its notes into the answer before the JSON.
-# So: short thinking and room for it — a run took ~4k thinking + ~1k answer tokens, about $0.04 with search.
+# So: short thinking and room for it — 8 markets took ~4k thinking + ~1k answer tokens, 15 markets ~12k + ~2k
+# and sometimes more than 16k (18.12.2026). Tokens are cheap here: a run is ~$0.045, mostly the web search.
 REASONING = {"effort": "low"}
-MAX_TOKENS = 16000
+MAX_TOKENS = 32000
 SEARCH_RESULTS = 10
 ITEM_KEYS = {"question", "rules", "category", "closes_at", "resolves_at", "source"}
 TEMPERATURE = 0.7                   # livelier questions; every answer is still checked strictly

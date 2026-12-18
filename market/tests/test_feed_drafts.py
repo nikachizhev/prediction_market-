@@ -125,7 +125,7 @@ def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
     assert "Сдаст ли поток матанализ без пересдач?" in sent
     assert "Секретный" not in sent and "Ваня" not in sent and "987654321" not in sent and "1000" not in sent
     assert body["model"] == "m" and body["tools"][0]["type"] == "openrouter:web_search"
-    assert body["reasoning"] == {"effort": "low"} and body["max_tokens"] == 16000
+    assert body["reasoning"] == {"effort": "low"} and body["max_tokens"] == 32000
     system = body["messages"][0]["content"]
     assert "Сегодня 2026-11-20" in system and "Запрещено" in system and '"games" (Игры)' in system
     assert post.call_args.args[0] == "https://llm.example/api/v1/chat/completions"
