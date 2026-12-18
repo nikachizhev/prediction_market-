@@ -7,6 +7,9 @@ DATABASES['default']['TEST'] = {'NAME': os.environ.get('SAFETY_TEST_DATABASE', '
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""
+# Tests never fetch Google Trends or YouTube (a developer's .env may hold a key); the feed drafts tests mock them.
+FEED_DRAFTS_TRENDS_URL = ""
+YOUTUBE_API_KEY = ""
 PREMODERATION_ENABLED = False
 PREMODERATION_API_KEY = ""
 # The old site keeps its tests until it is removed; config/urls.py reads this at import.
