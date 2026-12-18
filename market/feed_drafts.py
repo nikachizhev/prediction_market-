@@ -152,6 +152,27 @@ def live_drafts(now: datetime):
     return MarketDraft.objects.filter(feed=True, question__isnull=True, skipped_at__isnull=True, expires_at__gt=now)
 
 
+def recent_drafts(now: datetime):
+    """Feed drafts of the last FEED_DRAFTS_HOURS in any state, and every live one.
+
+    Not only live ones: a draft a moderator skipped must not come back, and one turned into a market may still
+    wait for its check, so neither `live_drafts` nor `open_feed` lists it.
+    """
+    since = now - timedelta(hours=settings.FEED_DRAFTS_HOURS)
+    return MarketDraft.objects.filter(feed=True).filter(
+        Q(created_at__gte=since) | Q(question__isnull=True, skipped_at__isnull=True, expires_at__gt=now))
+
+
+def unpublished_feed(now: datetime):
+    """Public-feed markets still waiting for (or failing) their check: taken already, yet not in `open_feed`.
+
+    Compared locally only — a title nobody has checked yet never goes to the model.
+    """
+    return (Question.objects.filter(kind=Question.Kind.LMSR, parent__isnull=True, status=Question.Status.OPEN)
+            .exclude(publication_state=Question.Publication.APPROVED).exclude(group__kind="chat")
+            .filter(Q(deadline__isnull=True) | Q(deadline__gt=now)))
+
+
 def system_prompt(now: datetime, count: int | None = None) -> str:
     today = timezone.localtime(now, MSK).date()
     return PROMPT % {
@@ -239,8 +260,9 @@ def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[
                  count: int | None = None) -> dict:
     """Only the date, the categories, the rules, public trends and the titles of open feed markets:
     no names, IDs or balances."""
-    # Live drafts too: the model doesn't see them otherwise and proposes them again, only to be dropped as similar.
-    titles = list(live_drafts(now).values_list("title", flat=True))
+    # Recent drafts too (live, used or skipped): the model doesn't see them otherwise and proposes them again,
+    # only to be dropped as similar. They are the model's own titles.
+    titles = list(recent_drafts(now).values_list("title", flat=True))
     titles += list(open_feed(now).values_list("title", flat=True)[:PROMPT_TITLES])
     data = {"open_markets": titles, "trends": trends or [], "youtube": youtube or []}
     return {
@@ -363,7 +385,8 @@ def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = fro
     # Besides the search results, a video we gave the model from the YouTube API may be the source.
     cited = _citations(message) | set(sources)
     taken = [topic(title) for title in open_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
-    taken += [topic(title) for title in live_drafts(now).values_list("title", flat=True)]
+    taken += [topic(title) for title in recent_drafts(now).values_list("title", flat=True)]
+    taken += [topic(title) for title in unpublished_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
     passed: list[dict] = []
     dropped: dict[str, int] = {}
     for item in data["markets"]:

@@ -200,6 +200,49 @@ def test_similar_to_an_open_market_or_to_each_other_is_dropped():
     assert last_run().props["dropped"] == {"similar": 2}
 
 
+def test_a_skipped_draft_does_not_come_back():
+    run(message([item(0)]))
+    MarketDraft.objects.update(skipped_at=NOW)
+    later = NOW + timedelta(days=1)
+    count, post = run(message([item(0, question="Выйдет ли обновление 2.0 для Cyberpunk до конца ноября?"), item(1)]),
+                      now=later)
+    assert count == 1 and last_run().props["dropped"] == {"similar": 1}
+    # The model is told about it too, so it doesn't spend an answer on it.
+    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+    assert TITLES[0][0] in data["open_markets"]
+
+
+def test_a_draft_whose_market_waits_for_its_check_does_not_come_back():
+    run(message([item(2)]))
+    creator = Trader.objects.create(name="A", pseudonym="A", balance=Decimal(1000))
+    q = services.create_market(creator, title=TITLES[2][0], criteria="ДА — если покажет", category="tech",
+                               closes_at=NOW + timedelta(days=3), resolves_at=NOW + timedelta(days=4))
+    Question.objects.filter(pk=q.pk).update(publication_state=Question.Publication.REVIEW)
+    MarketDraft.objects.update(question=q)
+    count, _ = run(message([item(2), item(1)]), now=NOW + timedelta(days=1))
+    assert count == 1 and last_run().props["dropped"] == {"similar": 1}
+
+
+def test_an_unchecked_market_is_compared_locally_but_never_sent_to_the_model():
+    creator = Trader.objects.create(name="A", pseudonym="A", balance=Decimal(1000))
+    q = services.create_market(creator, title=TITLES[3][0], criteria="ДА — если опубликует", category="study",
+                               closes_at=NOW + timedelta(days=3), resolves_at=NOW + timedelta(days=4))
+    Question.objects.filter(pk=q.pk).update(publication_state=Question.Publication.PENDING)
+    count, post = run(message([item(3), item(1)]))
+    assert count == 1 and last_run().props["dropped"] == {"similar": 1}
+    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+    assert TITLES[3][0] not in data["open_markets"]
+
+
+def test_an_old_used_draft_no_longer_blocks_a_new_one():
+    run(message([item(0)]))
+    MarketDraft.objects.update(skipped_at=NOW)
+    later = NOW + timedelta(hours=49)
+    with patch("django.utils.timezone.now", return_value=later):
+        count, _ = run(message([item(0)]), now=later)
+    assert count == 1
+
+
 def test_a_live_draft_is_not_offered_again():
     run(message([item(0)]))
     count, _ = run(message([item(0), item(1)]), now=NOW + timedelta(days=1))
