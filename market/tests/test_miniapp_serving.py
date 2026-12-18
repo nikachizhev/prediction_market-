@@ -36,3 +36,15 @@ def test_seed_miniapp_runs_twice():
     assert count == 7 and all(q.category for q in Question.objects.all())
     call_command("seed_miniapp", "--reset")
     assert Question.objects.count() == count
+
+
+@pytest.mark.django_db
+@override_settings(PREMODERATION_ENABLED=True, PREMODERATION_API_KEY="")
+def test_seed_miniapp_markets_are_listed_and_traded_with_premoderation_on():
+    """As in .env.example: premoderation on, no model key. Demo markets must not wait for a moderator."""
+    from django.core.management import call_command
+    from market.models import PublicationDecision, Question, Trade
+    call_command("seed_miniapp")
+    assert Question.objects.filter(publication_state="approved").count() == 7
+    assert PublicationDecision.objects.filter(actor="seed_miniapp", decision="approved").count() == 7
+    assert Trade.objects.count() > 0

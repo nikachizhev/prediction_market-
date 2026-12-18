@@ -6,10 +6,12 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.core.management.base import BaseCommand
+from django.db import transaction
 from django.utils import timezone
 
 from market import services
 from market.models import Question, Trade, Trader
+from market.premoderation import apply_decision, digest, snapshot
 from market.services import MarketError
 
 PEOPLE = [("Аня", "Лиса"), ("Борис", "Барсук"), ("Вика", "Сова"), ("Гоша", "Енот"), ("Даша", "Ласточка"),
@@ -25,6 +27,14 @@ MARKETS = [
     ("Будет ли в столовой новая пицца до ноября?", "Пицца появится в меню хотя бы на один день.", "study", 5, 0.55),
     ("Пройдёт ли хакатон без ночёвки в универе?", "Всех отпустят домой до полуночи — по сообщению в чате хакатона.", "tech", 2, 0.5),
 ]
+
+
+def publish_demo(question: Question) -> None:
+    """With premoderation on, a new feed market waits for the model; demo markets skip it through the same
+    audited decision a moderator makes, so they are listed and tradable right away."""
+    with transaction.atomic():
+        fresh = Question.objects.get(pk=question.pk)
+        apply_decision(fresh.pk, "approved", "demo", actor="seed_miniapp", expected_hash=digest(snapshot(fresh)))
 
 
 class Command(BaseCommand):
@@ -48,6 +58,7 @@ class Command(BaseCommand):
             creator = people[i % len(people)]
             q = services.create_market(creator, title=title, criteria=criteria, category=category,
                                        closes_at=now + timedelta(days=days), resolves_at=now + timedelta(days=days, hours=12))
+            publish_demo(q)
             start = now - timedelta(days=8)
             Question.objects.filter(pk=q.pk).update(created_at=start)
             others = [t for t in people if t != creator]
