@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { GiveawayState } from './api';
-import { missingToPlay, moscowDate, rulesText, ticketRows, ticketsLabel } from './giveaway';
+import { missingToPlay, moscowDate, prizeList, rulesText, ticketRows, ticketsLabel } from './giveaway';
 
 const state = (me: Partial<GiveawayState['me']> = {}): GiveawayState => ({
   starts_at: '2026-12-18T00:00:00+03:00',
   ends_at: '2026-12-30T23:59:59+03:00',
   draw_at: '2026-12-31T18:00:00+03:00',
-  prizes: ['iPhone 16', 'GTA 6'],
+  prizes: ['iPhone SE', 'GTA: San Andreas', 'Motorola RAZR V3'],
   collecting: true,
   organizer: 'команда проекта «Рынок прогнозов»',
-  prizes_note: 'GTA 6 — на диске для PlayStation 5.',
+  prizes_note: 'GTA: San Andreas — на диске для PC.',
   rules: {
     min_stake: '10.00',
     min_forecasts: 5,
@@ -64,7 +64,14 @@ describe('giveaway texts', () => {
     expect(moscowDate('2026-12-31T18:00:00+03:00', true)).toBe('31 декабря в 18:00');
     const rules = rulesText(state());
     expect(rules[1]).toContain('не меньше 5 прогнозов от 10 монет в 3 разных рынках');
-    expect(rules[4]).toContain('первый номер — iPhone 16, второй — GTA 6.');
-    expect(rules[4]).toContain('на диске для PlayStation 5');
+    expect(rules[4]).toContain('первый номер — iPhone SE, второй — GTA: San Andreas, третий — Motorola RAZR V3.');
+    expect(rules[4]).toContain('тому, кто уже получил приз');
+    expect(rules[4]).toContain('на диске для PC');
+  });
+
+  it('lists prizes in Russian', () => {
+    expect(prizeList(['A'])).toBe('A');
+    expect(prizeList(['A', 'B'])).toBe('A и B');
+    expect(prizeList(['A', 'B', 'C'])).toBe('A, B и C');
   });
 });
