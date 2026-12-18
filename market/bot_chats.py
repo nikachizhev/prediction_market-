@@ -46,6 +46,10 @@ NOT_ADMIN = ("Чтобы у чата появились свои рынки, с�
              "пускать на рынки чата только своих.")
 FROZEN = "Пока я не администратор, новые рынки в чате создать нельзя. Открытые доживут до итога."
 UNKNOWN_CHAT = "У этого чата пока нет своих рынков: сначала сделай меня администратором чата."
+# A chat the database lost (the move to a new server, 17.12.2026) where the bot is still an admin.
+RETURNED = ("Я снова работаю в этом чате. Создавайте рынки прогнозов про жизнь чата и соревнуйтесь в рейтинге — "
+            "на виртуальные монеты.\n/markets — открытые рынки, /top — рейтинг чата.")
+RETURNED_CONTEST = "А до воскресенья в приложении идёт конкурс — открой @{bot}, на старте {coins} монет."
 SETTINGS_ADMINS_ONLY = "Настройки бота в чате меняют только админы."
 ANONYMOUS = ("Ты пишешь анонимно, от имени чата, — так я не могу проверить, что ты админ. "
              "Напиши /settings от своего имени.")
@@ -156,10 +160,57 @@ def handle_update(update: dict) -> bool:
     if (event.get("chat") or {}).get("type") not in GROUP_TYPES:
         return False
     try:
+        if key != "my_chat_member" and not (event.get("migrate_to_chat_id") or event.get("migrate_from_chat_id")):
+            _revive_lost_chat(event)
         handler(event)
     except Exception:  # noqa: BLE001 - one broken group update must not stop the poller or repeat forever
         log.exception("group update failed: %s", key)
     return True
+
+
+# --- chats the database lost -------------------------------------------------------------------------
+# The database of the old server is gone, the chats are not: where the bot stayed an admin Telegram still sends
+# their updates. At the first one the bot checks its own status (once per REVIVE_RECHECK per chat and process)
+# and, if it is an admin, reconnects the chat itself with a greeting — nobody has to re-promote it.
+
+REVIVE_RECHECK = timedelta(hours=6)
+_revive_checked: dict[int, datetime] = {}
+
+
+def _bot_user_id() -> int | None:
+    """The bot's own Telegram ID is the number before the colon in its token."""
+    head = (settings.TELEGRAM_BOT_TOKEN or "").split(":", 1)[0]
+    return int(head) if head.isdigit() else None
+
+
+def _returned_text(now: datetime | None = None) -> str:
+    from . import contest
+    if not contest.running(now):
+        return RETURNED
+    return RETURNED + "\n" + RETURNED_CONTEST.format(bot=settings.TELEGRAM_BOT_USERNAME,
+                                                     coins=coins(Decimal(settings.START_BALANCE)))
+
+
+def _revive_lost_chat(event: dict) -> Group | None:
+    """Reconnect an unknown chat where the bot is an admin; None when the chat is known or the bot is not an admin."""
+    chat = event.get("chat") or {}
+    chat_id, bot_id = chat.get("id"), _bot_user_id()
+    if chat_id is None or bot_id is None or Group.objects.filter(telegram_chat_id=chat_id).exists():
+        return None
+    now = timezone.now()
+    checked = _revive_checked.get(chat_id)
+    if checked and now - checked < REVIVE_RECHECK:
+        return None
+    _revive_checked[chat_id] = now
+    try:
+        status = (telegram.api("getChatMember", http_timeout=10, chat_id=chat_id, user_id=bot_id) or {}).get("status")
+    except TelegramError:
+        return None
+    if status != "administrator":
+        return None
+    log.info("reconnecting a chat the database lost: %s", chat_id)
+    _activate(chat, None, event.get("from"), welcome=_returned_text(now))
+    return _chat_of(chat_id)
 
 
 def _bot_status(event: dict) -> None:
@@ -180,7 +231,7 @@ def _bot_status(event: dict) -> None:
         _say(chat["id"], f"{NOT_ADMIN}\n{FROZEN}" if was_active else NOT_ADMIN)
 
 
-def _activate(chat: dict, group: Group | None, adder: dict | None) -> None:
+def _activate(chat: dict, group: Group | None, adder: dict | None, *, welcome: str = WELCOME) -> None:
     title = (chat.get("title") or "Чат")[:120]
     is_forum = bool(chat.get("is_forum"))
     greeting = None
@@ -193,7 +244,7 @@ def _activate(chat: dict, group: Group | None, adder: dict | None) -> None:
             # The same update twice: the space already exists.
             group = Group.objects.get(telegram_chat_id=chat["id"])
         else:
-            greeting = WELCOME
+            greeting = welcome
     if not group.bot_active:
         greeting = REVIVED
     group.name, group.bot_active, group.is_forum = title, True, is_forum
