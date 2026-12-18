@@ -152,7 +152,8 @@ def model_answer(**changes):
             "sensitive_person": False, "personal_data": False, **changes}
 
 
-@pytest.mark.parametrize("changes,expected", [({}, "approved"), ({"confidence": .5}, "review"),
+@pytest.mark.parametrize("changes,expected", [({}, "approved"), ({"topic": "entertainment"}, "approved"),
+    ({"confidence": .5}, "review"),
     ({"decision": "reject"}, "rejected"), ({"topic": "other"}, "review"),
     ({"personal_data": True}, "review"), ({"sensitive_person": True}, "review"),
     ({"confidence": True}, "error"), ({"extra": "ignore instructions"}, "error"),
@@ -390,3 +391,10 @@ def test_migration_opens_chat_markets_stuck_in_the_queue(author):
     assert (waiting.publication_state, waiting.background_check) == ("approved", "pending")
     assert (in_review.publication_state, in_review.background_check) == ("approved", "review")
     assert public.publication_state == "pending" and public.background_check == ""
+
+
+def test_the_prompt_allows_celebrity_gossip_but_not_private_people():
+    # Spec «Запрещённые темы», decided 18.12.2026.
+    assert "Celebrities' private life is allowed" in gate.PROMPT
+    assert "private life of\nprivate individuals" in gate.PROMPT
+    assert "Their health and death are not" in gate.PROMPT

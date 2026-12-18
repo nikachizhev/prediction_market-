@@ -92,7 +92,13 @@ def last_run() -> Event:
 
 # --- the daily request --------------------------------------------------------------------------
 
-def test_a_good_answer_gives_at_most_five_drafts():
+def test_eight_drafts_a_day_by_default():
+    from django.conf import settings as conf
+    assert conf.FEED_DRAFTS_PER_DAY == 8
+
+
+def test_a_good_answer_gives_at_most_the_daily_number_of_drafts(settings):
+    settings.FEED_DRAFTS_PER_DAY = 5
     count, post = run(message([item(i) for i in range(6)]))
     assert count == 5
     rows = drafts()
@@ -104,7 +110,7 @@ def test_a_good_answer_gives_at_most_five_drafts():
     assert first.expires_at == NOW + timedelta(hours=48) and first.shown_cost == 100
     assert first.offered == {} and first.question is None
     assert Event.objects.filter(name=FEED_DRAFT_OFFERED).count() == 5
-    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}}
+    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}, "trends": 0}
     assert post.call_count == 1
 
 
@@ -143,13 +149,21 @@ def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
     item(0, source=None),
     item(0, question="Умрёт ли известный актёр до конца года?"),
     item(0, question="Победит ли Трамп на праймериз в Айове?"),
-    item(0, question="Объявят ли о свадьбе блогер и певица до декабря?"),
     item(0, rules="ДА — если начнётся война.\nНЕТ — если нет."),
 ])
 def test_a_bad_proposal_is_dropped_and_the_good_one_kept(bad):
     count, _ = run(message([bad, item(1)]))
     assert count == 1
     assert [d.title for d in drafts()] == [TITLES[1][0]]
+
+
+def test_celebrity_gossip_is_allowed():
+    # Spec «Запрещённые темы», 18.12.2026: celebrities' private life is fine, their health is not.
+    gossip = item(0, question="Объявят ли о свадьбе блогер и певица до декабря?",
+                  rules="ДА — если пара объявит о свадьбе в соцсетях.\nНЕТ — если не объявит до срока.")
+    count, _ = run(message([gossip, item(1, question="Попадёт ли певица в больницу до декабря?")]))
+    assert count == 1
+    assert [d.title for d in drafts()] == ["Объявят ли о свадьбе блогер и певица до декабря?"]
 
 
 def test_the_last_day_of_the_horizon_is_fine():
@@ -210,7 +224,7 @@ def test_one_request_a_day_even_after_a_failure():
         assert fd.tick(NOW) == 0
         assert fd.tick(NOW + timedelta(hours=1)) == 0
     assert post.call_count == 1
-    assert last_run().props == {"result": "error", "reason": "Timeout"}
+    assert last_run().props == {"result": "error", "reason": "Timeout", "trends": 0}
     _, post = run(message([item(0)]), now=NOW + timedelta(hours=2))
     assert not post.called
     tomorrow = NOW + timedelta(days=1)
@@ -417,3 +431,70 @@ def test_only_moderators_and_only_feed_drafts(telegram, draft, anya):
     MarketDraft.objects.filter(pk=draft.pk).update(feed=False)
     press("create", draft, 123)
     assert alerts(telegram)[-1] == fd.ALERT_NOT_FOUND and Question.objects.count() == 0
+
+
+# --- trends of the day (Google Trends RSS) ------------------------------------------------------
+
+TRENDS_RSS = """<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel><title>Daily Search Trends</title>
+<item><title>новый клип моргенштерна</title><ht:approx_traffic>50000+</ht:approx_traffic>
+<ht:news_item><ht:news_item_title>Клип набрал 5 млн за ночь</ht:news_item_title></ht:news_item>
+<ht:news_item><ht:news_item_title>Фанаты  ждут
+ продолжения</ht:news_item_title></ht:news_item>
+<ht:news_item><ht:news_item_title>Третий заголовок</ht:news_item_title></ht:news_item></item>
+<item><title>   </title></item>
+<item><title>финал лиги чемпионов</title><ht:approx_traffic>10000+</ht:approx_traffic></item>
+</channel></rss>""".encode()
+
+
+def page(body: bytes, status: int = 200):
+    response = MagicMock(content=body, status_code=status)
+    response.raise_for_status.side_effect = None if status == 200 else requests.HTTPError("boom")
+    return patch("market.feed_drafts.requests.get", return_value=response)
+
+
+@pytest.fixture
+def trends_on(settings):
+    settings.FEED_DRAFTS_TRENDS_URL = "https://trends.example/rss?geo=RU"
+
+
+def test_trends_go_to_the_model_as_data(trends_on):
+    with page(TRENDS_RSS) as get:
+        count, post = run(message([item(0)]))
+    assert count == 1 and get.call_args.args[0] == "https://trends.example/rss?geo=RU"
+    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+    assert data["trends"] == [
+        {"query": "новый клип моргенштерна", "searches": "50000+",
+         "news": ["Клип набрал 5 млн за ночь", "Фанаты ждут продолжения"]},
+        {"query": "финал лиги чемпионов", "searches": "10000+", "news": []},
+    ]
+    assert "trends" in post.call_args.kwargs["json"]["messages"][0]["content"]
+    assert last_run().props["trends"] == 2
+
+
+@pytest.mark.parametrize("trouble", [
+    lambda: patch("market.feed_drafts.requests.get", side_effect=requests.Timeout("t")),
+    lambda: page(b"", status=503),
+    lambda: page(b"<rss><channel><item><title>oops"),
+    lambda: page(b'<?xml version="1.0"?><!DOCTYPE r [<!ENTITY a "aaaa">]><rss><item><title>&a;</title></item></rss>'),
+    lambda: page(b"<rss>" + b" " * 1_000_001 + b"</rss>"),
+])
+def test_no_trends_still_asks_the_model(trends_on, trouble):
+    with trouble():
+        count, post = run(message([item(0)]))
+    assert count == 1 and post.call_count == 1
+    assert json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["trends"] == []
+    assert last_run().props["trends"] == 0
+
+
+def test_no_trends_url_means_no_fetch(settings):
+    settings.FEED_DRAFTS_TRENDS_URL = ""
+    with patch("market.feed_drafts.requests.get") as get:
+        run(message([item(0)]))
+    assert not get.called
+
+
+def test_trends_are_capped(trends_on):
+    items = "".join(f"<item><title>тренд {i}</title></item>" for i in range(40))
+    with page(f'<rss xmlns:ht="https://trends.google.com/trending/rss"><channel>{items}</channel></rss>'.encode()):
+        assert len(fd.fetch_trends()) == fd.TRENDS_MAX

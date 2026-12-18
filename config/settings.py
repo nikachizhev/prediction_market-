@@ -174,7 +174,9 @@ FORECAST_BONUS_MIN_TRADE = 10
 # Feed drafts (spec E9.6, T57): once a day after FEED_DRAFTS_HOUR (Moscow) the AI-outcome model with web search
 # offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
 FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
-FEED_DRAFTS_PER_DAY = 5
+FEED_DRAFTS_PER_DAY = 8
+# Today's top searches in Russia (Google Trends RSS) go to the model as a starting point; empty — no trends.
+FEED_DRAFTS_TRENDS_URL = os.environ.get("FEED_DRAFTS_TRENDS_URL", "https://trends.google.com/trending/rss?geo=RU")
 FEED_DRAFTS_HORIZON_DAYS = 14
 FEED_DRAFTS_HOUR = 9
 FEED_DRAFTS_HOURS = 48          # a draft not used by then expires

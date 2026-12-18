@@ -200,7 +200,7 @@ def test_unexpected_crash_does_not_leave_a_pending_request(anya):
     ("health", "Похоже, это рынок о здоровье конкретного человека"),
     ("violence", "Похоже, это рынок о насилии"),
     ("politics", "Похоже, это рынок о политике"),
-    ("private", "Похоже, это рынок о личной жизни другого человека"),
+    ("private", "Похоже, это рынок о личной жизни другого человека. Про знаменитостей можно, про частных лиц — нет"),
 ])
 def test_forbidden_topic_is_a_warning(anya, topic, text):
     content = {"forbidden": topic, "question": None, "why": None, "criteria": None, "category": None,

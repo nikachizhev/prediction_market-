@@ -5,6 +5,8 @@ DATABASES = {"default": {"ENGINE": "django.db.backends.sqlite3", "NAME": ":memor
 EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""
+# Tests never fetch Google Trends; the feed drafts tests mock it explicitly.
+FEED_DRAFTS_TRENDS_URL = ""
 PREMODERATION_ENABLED = False
 PREMODERATION_API_KEY = ""
 # The old site keeps its tests until it is removed; config/urls.py reads this at import.
