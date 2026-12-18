@@ -316,6 +316,7 @@ def test_dispute_and_moderator_decision_on_multi_market(decision, expect_upheld)
         assert anya.balance == D("1000.00")
 
 
+@override_settings(REFERRAL_PREDICTIONS=5)
 def test_unified_lists_subscriptions_mine_profile_chats_and_referrals(client, bot_token, bot):  # noqa: F811
     """Multi-choice market stays unified across feed, /api/mine, profile ledger, chats, inline search, and referrals."""
     creator_api = Api(client, 8101, first_name="Автор")

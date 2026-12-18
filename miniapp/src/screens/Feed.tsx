@@ -6,12 +6,14 @@ import { cascadeDelay } from '../chartMotion';
 import { readFeedFilters, updateFeedFilter } from '../feedFilters';
 import { BalancePill } from '../components/BalancePill';
 import { ChatTag } from '../components/ChatTag';
+import { ContestBanner } from '../components/ContestBanner';
 import { NotificationBell } from '../components/NotificationBell';
 import { MarketCardView } from '../components/MarketCardView';
 import { CardSkeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
 import { useTradeSheet } from '../components/TradeSheet';
 import { pluralize } from '../format';
+import { useSession } from '../session';
 import { tg } from '../telegram';
 import { applyProbability, mergeMarket, replaceCard } from '../trade';
 import '../recommendations.css';
@@ -32,6 +34,7 @@ type LoadState = 'loading' | 'ready' | 'error';
 
 export function FeedScreen() {
   const toast = useToast();
+  const { me } = useSession();
   const [categories, setCategories] = useState<Category[]>([]);
   const [chats, setChats] = useState<ChatSpace[]>(cachedChats);
   // Keep filters in the history entry: opening a market and Back restores them.
@@ -210,6 +213,8 @@ export function FeedScreen() {
         <BalancePill />
         <NotificationBell />
       </header>
+
+      {me?.contest && <ContestBanner contest={me.contest} referralLink={me.referral_link} />}
 
       {chats.length > 0 && (
         <nav aria-label="Мои чаты" className="feed-chats">

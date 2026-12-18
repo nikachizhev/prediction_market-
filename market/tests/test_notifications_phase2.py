@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 import pytest
+from django.conf import settings
 from django.test import override_settings
 from django.utils import timezone
 
@@ -235,6 +236,7 @@ def buy_in(friend, n, **kw):
         services.buy(friend, market(title=f"Рынок {i}"), "yes", 10, **kw)
 
 
+@override_settings(REFERRAL_PREDICTIONS=5)
 def test_reward_after_five_distinct_markets(pair, django_capture_on_commit_callbacks):
     inviter, friend = pair
     buy_in(friend, 4)
@@ -257,6 +259,7 @@ def test_reward_after_five_distinct_markets(pair, django_capture_on_commit_callb
     assert LedgerEntry.objects.filter(kind="referral").count() == 2
 
 
+@override_settings(REFERRAL_PREDICTIONS=5)
 def test_request_key_replay_grants_nothing_new(pair):
     inviter, friend = pair
     buy_in(friend, 4)
@@ -269,6 +272,21 @@ def test_request_key_replay_grants_nothing_new(pair):
     friend.refresh_from_db()
     assert friend.balance == balance and ReferralReward.objects.count() == 1
     assert LedgerEntry.objects.filter(kind="referral").count() == 2
+
+
+def test_contest_threshold_pays_after_two_markets(pair, django_capture_on_commit_callbacks):
+    """Since 18.12.2026 (contest) two different markets are enough; the text follows the setting."""
+    inviter, friend = pair
+    assert settings.REFERRAL_PREDICTIONS == 2
+    buy_in(friend, 1)
+    assert not ReferralReward.objects.exists()
+    with django_capture_on_commit_callbacks(execute=True):
+        services.buy(friend, market(title="Второй"), "no", 10)
+    assert ReferralReward.objects.get().granted
+    inviter.refresh_from_db()
+    assert inviter.balance == D(1300)
+    note = Notification.objects.get(recipient=inviter, kind="referral")
+    assert note.title == "Енот сделал 2 прогноза —"
 
 
 def test_monthly_cap_pays_nobody(pair):

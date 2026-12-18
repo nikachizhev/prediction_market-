@@ -74,7 +74,20 @@ def me(trader: Trader) -> dict:
         "streak": streak(trader),
         "frame": honor_frame(trader),
         "badges": list(trader.badges.order_by("awarded_at", "id").values_list("kind", flat=True)),
+        "contest": contest(),
     }
+
+
+def contest(now=None) -> dict | None:
+    """The running contest for the feed banner, or None once CONTEST_ENDS_AT passed or it is unset."""
+    raw = (settings.CONTEST_ENDS_AT or "").strip()
+    if not raw:
+        return None
+    ends = datetime.fromisoformat(raw)
+    if (now or timezone.now()) >= ends:
+        return None
+    return {"ends_at": iso(ends), "predictions_needed": settings.REFERRAL_PREDICTIONS,
+            "reward": money(Decimal(settings.REFERRAL_REWARD))}
 
 
 def streak(trader: Trader) -> dict:

@@ -115,7 +115,10 @@ MARKET_MIN_HOURS = 1
 MARKET_MAX_DAYS = 365
 COMPLAINTS_TO_HIDE = 3
 REFERRAL_REWARD = 300           # to both the friend and the inviter...
-REFERRAL_PREDICTIONS = 5        # ...once the friend has bought in this many different markets
+# ...once the friend has bought in this many different markets. Spec E5 says 5; 2 since 18.12.2026 for the
+# contest (spec E5, «Конкурс 18–20.12.2026») — with a thin feed hardly anyone reached 5. Bonuses never count
+# as rating profit and the monthly cap stays, so farming gains nothing on the boards.
+REFERRAL_PREDICTIONS = 2
 REFERRAL_MONTHLY_CAP = 10       # rewards per inviter per calendar month (Moscow)
 NOTIFY_DAILY_CAP = 5            # bot notifications per user per Moscow day (spec E6.3)
 NOTIFY_QUIET_HOURS = (23, 9)    # Moscow time: queued notifications wait until the end
@@ -186,6 +189,11 @@ FEED_DRAFTS_HOURS = 48          # a draft not used by then expires
 FEED_DRAFTS_TIMEOUT = 180       # seconds: one answer with search and up to ~25 markets; AI_RESOLVE_TIMEOUT is too short
 # One message to everyone (spec E12.6, T51): bot messages per second, below Telegram's ~30/s.
 BROADCAST_RATE = 20
+
+# Contest (18–20.12.2026): the feed banner and the «Пригласили» board. The banner shows until this moment
+# (ISO with offset); empty — no contest. It ends with the calendar week, so the honor board (E12.3) picks the
+# profit winners itself on Monday.
+CONTEST_ENDS_AT = os.environ.get("CONTEST_ENDS_AT", "2026-12-20T23:59:59+03:00")
 
 # AI rules helper (spec E9.1): any OpenAI-compatible chat completions API, OpenRouter by default.
 # Without a key the helper is off and the creation wizard works as before.

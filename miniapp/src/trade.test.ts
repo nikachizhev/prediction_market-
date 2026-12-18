@@ -27,7 +27,7 @@ const card = (patch: Partial<MarketCard> = {}): MarketCard => ({
   spark: [0.5, 0.55, 0.64],
   participants: 356,
   volume: '8900.00',
-  closes_at: '2026-12-01T00:00:00+03:00',
+  closes_at: '2099-12-01T00:00:00+03:00',
   status: 'open',
   outcome: null,
   starred: false,
