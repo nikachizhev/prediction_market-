@@ -585,3 +585,19 @@ def test_the_model_is_told_about_live_drafts_too():
 def test_the_prompt_asks_for_variety():
     system = fd.system_prompt(NOW)
     assert "не больше двух за раз" in system and "сплетни" in system and "youtube" in system
+
+
+def test_one_template_about_different_things_is_not_a_duplicate():
+    views_a = item(4, question="Наберёт ли клип Stray Kids «Irreplaceable» 20 млн просмотров к вечеру воскресенья?")
+    views_b = item(5, question="Наберёт ли ролик Глента про Роблокс 3 млн просмотров к вечеру воскресенья?")
+    match_a = item(1, question="Победит ли СКА «Северсталь» в матче КХЛ 20 декабря?")
+    match_b = item(2, question="Победит ли «Металлург» «Автомобилист» в матче КХЛ 20 декабря?")
+    count, _ = run(message([views_a, views_b, match_a, match_b]))
+    assert count == 4
+
+
+def test_the_same_event_in_other_words_is_still_a_duplicate():
+    first = item(1, question="Победит ли «Барселона» «Реал Сосьедад» 19 декабря?")
+    again = item(2, question="Обыграет ли «Барселона» «Реал Сосьедад» с разницей в 2 мяча?")
+    count, _ = run(message([first, again]))
+    assert count == 1 and last_run().props["dropped"] == {"similar": 1}

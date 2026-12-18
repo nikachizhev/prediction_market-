@@ -58,6 +58,18 @@ TRENDS_NEWS = 2                     # news headlines per item
 TRENDS_TEXT_MAX = 200
 TRENDS_BYTES = 1_000_000            # the feed is ~20 KB; anything far bigger is not it
 _HT = "{https://trends.google.com/trending/rss}"
+# Words of the question templates the prompt asks for. Two drafts on one template are not the same market:
+# «Наберёт ли клип A 20 млн просмотров к вечеру?» and «Наберёт ли ролик B 3 млн просмотров к вечеру?» share half
+# their stems. So drafts are compared by what is left — names and titles; similar.py is left as it is.
+_TEMPLATE_STEMS = stems(
+    "наберёт наберет наберут просмотров просмотры просмотра миллионов миллиона тысяч тысячи млн тыс "
+    "вечеру утру вечера утра конца победит победят обыграет обыграют выиграет выиграют проиграет сыграет "
+    "забьёт забьет забьют матче матча матч гола голов голы мяча мячей разницей счётом счетом "
+    "минимум максимум более менее чарте чарта топе первое место войдёт войдет выйдет")
+
+
+def topic(title: str) -> frozenset[str]:
+    return stems(title) - _TEMPLATE_STEMS
 YOUTUBE_URL = "https://www.googleapis.com/youtube/v3/videos"
 YOUTUBE_MAX = 25
 _VIDEO_ID = re.compile(r"^[A-Za-z0-9_-]{6,20}$")
@@ -341,14 +353,14 @@ def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = fro
         raise NoAnswer("schema")
     # Besides the search results, a video we gave the model from the YouTube API may be the source.
     cited = _citations(message) | set(sources)
-    taken = [stems(title) for title in open_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
-    taken += [stems(title) for title in live_drafts(now).values_list("title", flat=True)]
+    taken = [topic(title) for title in open_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
+    taken += [topic(title) for title in live_drafts(now).values_list("title", flat=True)]
     passed: list[dict] = []
     dropped: dict[str, int] = {}
     for item in data["markets"]:
         fields, reason = check_item(item, cited, now)
         if fields is not None:
-            words = stems(fields["title"])
+            words = topic(fields["title"])
             if any(similarity(words, other) >= THRESHOLD for other in taken):
                 fields, reason = None, "similar"
             elif len(passed) >= settings.FEED_DRAFTS_PER_DAY:
