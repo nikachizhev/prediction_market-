@@ -599,9 +599,13 @@ def mine(request):
 def rating(request):
     from ..honor import board
     from ..rating import leaderboard
+    from ..rating import invites_leaderboard
     trader = request.trader
-    return {**leaderboard(trader, scope=request.GET.get("scope", "all"), by=request.GET.get("by", "profit"),
-                          period=request.GET.get("period", "all")),
+    scope, by, period = request.GET.get("scope", "all"), request.GET.get("by", "profit"), request.GET.get("period", "all")
+    if by == "invites":
+        # «Пригласили» (contest 18–20.12.2026): friends who started forecasting, not money.
+        return {**invites_leaderboard(trader, scope=scope, period=period), "honor": board(trader)}
+    return {**leaderboard(trader, scope=scope, by=by, period=period),
             # «Топ-3 прошлой недели» (spec E12.3): the same block on the general and the friends board.
             "honor": board(trader)}
 

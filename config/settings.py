@@ -190,6 +190,11 @@ FEED_DRAFTS_TIMEOUT = 180       # seconds: one answer with search and up to ~25 
 # One message to everyone (spec E12.6, T51): bot messages per second, below Telegram's ~30/s.
 BROADCAST_RATE = 20
 
+# Contest (18–20.12.2026): the feed banner and the «Пригласили» board. The banner shows until this moment
+# (ISO with offset); empty — no contest. It ends with the calendar week, so the honor board (E12.3) picks the
+# profit winners itself on Monday.
+CONTEST_ENDS_AT = os.environ.get("CONTEST_ENDS_AT", "2026-12-20T23:59:59+03:00")
+
 # AI rules helper (spec E9.1): any OpenAI-compatible chat completions API, OpenRouter by default.
 # Without a key the helper is off and the creation wizard works as before.
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")

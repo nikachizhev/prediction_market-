@@ -6,7 +6,8 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from django.conf import settings
-from django.db.models import Q, Sum
+from django.db.models import Count, F, Q, Sum
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 
 from . import services
@@ -171,6 +172,59 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
     return {"items": items, "me": mine,
             "min_resolved": min_resolved if group is not None else settings.RATING_ACCURACY_MIN_RESOLVED,
             "week_ends_in_days": week_ends_in_days()}
+
+
+def invite_counts(since=None) -> dict[int, tuple[int, int]]:
+    """{inviter id: (friends who joined since `since`, of them counted)} — the «Пригласили» board.
+
+    A friend counts once they bought in REFERRAL_PREDICTIONS different markets — the same rule as the
+    referral reward (spec E5), so the board and the 300 coins agree. A multi-choice market is one market.
+    """
+    friends = Trader.objects.filter(referred_by__isnull=False).exclude(referred_by_id=F("pk"))
+    if since is not None:
+        friends = friends.filter(created_at__gte=since)
+    friends = list(friends.values_list("pk", "referred_by_id"))
+    markets = dict(Trade.objects.filter(trader_id__in=[pk for pk, _ in friends], shares__gt=0)
+                   .values("trader")
+                   .annotate(n=Count(Coalesce("question__parent_id", "question_id"), distinct=True))
+                   .values_list("trader", "n"))
+    counts: dict[int, tuple[int, int]] = {}
+    for pk, inviter in friends:
+        joined, counted = counts.get(inviter, (0, 0))
+        counts[inviter] = (joined + 1, counted + (markets.get(pk, 0) >= settings.REFERRAL_PREDICTIONS))
+    return counts
+
+
+def invites_leaderboard(me: Trader, *, scope: str = "all", period: str = "all") -> dict:
+    """«Пригласили» (contest 18–20.12.2026): who brought the most friends who started forecasting.
+
+    Rank by counted friends, then by friends who joined, then by registration. Only people who invited
+    someone in the period are listed. Rows have the shape of `leaderboard` rows plus `invited` and `counted`;
+    no friend is named, only the numbers.
+    """
+    counts = invite_counts(_since(period))
+    if scope == "friends":
+        allowed = set(friends(me).values_list("pk", flat=True))
+        counts = {pk: c for pk, c in counts.items() if pk in allowed}
+    people = Trader.objects.in_bulk(list(counts))
+    order = sorted(counts, key=lambda pk: (-counts[pk][1], -counts[pk][0], pk))
+    from .honor import frames as honor_frames
+    frames = honor_frames()
+    items, mine = [], None
+    for rank, pk in enumerate(order, start=1):
+        joined, counted = counts[pk]
+        row = {"rank": rank, "value": str(counted), "predictions": 0, "accuracy": None, "profit": "0.00",
+               "frame": frames.get(pk), "invited": joined, "counted": counted}
+        is_me = pk == me.pk
+        if is_me:
+            mine = row
+        if rank <= TOP:
+            t = people[pk]
+            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": t.photo_url or None,
+                          "is_me": is_me})
+    return {"items": items, "me": mine, "min_resolved": settings.RATING_ACCURACY_MIN_RESOLVED,
+            "week_ends_in_days": week_ends_in_days(), "predictions_needed": settings.REFERRAL_PREDICTIONS,
+            "reward": f"{Decimal(settings.REFERRAL_REWARD):.2f}"}
 
 
 def chat_rank(me: Trader, group) -> int | None:
