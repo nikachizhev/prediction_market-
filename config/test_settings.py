@@ -10,6 +10,8 @@ MODERATION_BOT_TOKEN = ""
 GITHUB_TOKEN = ""
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""
+# Derived from LLM_API_KEY when settings.py loads, so it keeps the developer's key unless blanked here.
+AI_RESOLVE_API_KEY = ""
 # The daily digest never goes out from tests; test_daily_digest.py turns it on with a mocked bot.
 DAILY_DIGEST_ENABLED = False
 # Tests never fetch Google Trends; the feed drafts tests mock it explicitly.
