@@ -1,10 +1,37 @@
-Django>=5.0,<6
-requests
-python-dotenv
-pytest
-pytest-django
-psycopg[binary]>=3.2,<4
-gunicorn>=23,<24
-matplotlib>=3.9,<4
+# Exact versions: the same set is installed locally, in CI (Python 3.12) and on the server (Python 3.14).
+# Every compiled package below has wheels for CPython 3.12 and 3.14 on Linux and 3.12 on Windows.
+# To update: change a version, run the tests (README, "Проверки"), commit this file.
 
+# Direct dependencies
+Django==5.2.20
+requests==2.34.2
+python-dotenv==1.2.4
+psycopg[binary]==3.3.10
+gunicorn==23.0.0
+matplotlib==3.11.2
 prometheus-client==0.24.1
+pytest==9.2.0
+pytest-django==4.14.0
+
+# Their dependencies (resolved by pip from the previous version ranges, 18.12.2026)
+asgiref==3.14.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+contourpy==1.4.0
+cycler==0.12.1
+fonttools==4.69.1
+idna==3.22
+iniconfig==2.3.1
+kiwisolver==1.5.1
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+pluggy==1.7.0
+psycopg-binary==3.3.10
+Pygments==2.21.0
+pyparsing==3.3.4
+python-dateutil==4.0.0
+sqlparse==0.6.1
+typing_extensions==4.16.0
+tzdata==2026.6
+urllib3==2.8.1

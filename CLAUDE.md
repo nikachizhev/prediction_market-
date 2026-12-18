@@ -13,7 +13,9 @@
 | Спека (эпики E1–E12, истории, критерии приёмки, экономика) | `docs/spec.md` — локальная копия, с 10.11.2026 новее оригинала; оригинал: https://claude.ai/artifact/23iK4NNMm9tkEFfBxt32J2 |
 | Макеты экранов | `docs/mockups/*.dc.html` + `docs/mockups/README.md`; живой прототип: https://claude.ai/artifact/GwjrvnHnsKvZtbZavrxzLT |
 | Задачи | `docs/tasks.md` (ведёт агент-оркестратор) |
-| Архитектура текущего бэкенда | `docs/architecture.md` |
+| Описание для проверяющих защиты: схемы, запуск, проверки, ограничения | `README.md` (версия — тег `defense-v1`) |
+| Разработка с Telegram и эксплуатация (прод, откат, бэкапы, сбои) | `docs/development.md`, `docs/operations.md` |
+| Архитектура первой версии (модель данных, доступ) | `docs/architecture.md`; документация первой версии — `docs/legacy.md` |
 
 Читай только раздел спеки и макет, нужные для своей задачи. Если спека и код расходятся — спека права, но сначала скажи об этом, а не переписывай молча.
 
@@ -35,7 +37,7 @@ docker compose up -d --wait                                  # PostgreSQL
 .venv/bin/python -m pytest --ds=config.postgres_test_settings -q   # + проверки блокировок на настоящем PostgreSQL
 ```
 
-`pytest.ini` по умолчанию берёт `config.settings` (нужен запущенный PostgreSQL). На 10.11.2026 на SQLite: 1169 тестов зелёные, 17 пропущены — им нужен PostgreSQL.
+`pytest.ini` по умолчанию берёт `config.settings` (нужен запущенный PostgreSQL). На 18.12.2026 на SQLite: 1435 тестов зелёные, 17 пропущены — им нужен PostgreSQL или ffmpeg; на PostgreSQL — 1451 и 1.
 
 ## Что есть сейчас
 
