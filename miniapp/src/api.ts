@@ -52,6 +52,16 @@ export interface Me {
   frame?: Frame | null;
   /** Earned badges in the order they were awarded. */
   badges?: BadgeKind[];
+  /** The running contest (18–20.12.2026) for the feed banner; null or missing — none. */
+  contest?: Contest | null;
+}
+
+export interface Contest {
+  /** ISO end of the contest; the banner hides itself after it. */
+  ends_at: string;
+  /** Different markets a friend needs for the referral reward and to count on «Пригласили». */
+  predictions_needed: number;
+  reward: Money;
 }
 
 /**
@@ -305,6 +315,9 @@ export interface RatingRow {
   accuracy: number | null;
   /** Profit in the period, bonuses excluded. */
   profit: Money;
+  /** «Пригласили» (by=invites): friends who joined in the period and of them counted ones. */
+  invited?: number;
+  counted?: number;
 }
 
 export interface RatingResponse {
@@ -316,6 +329,9 @@ export interface RatingResponse {
   honor?: Honor;
   /** Full days left in the calendar week (phase 3f); missing on an older server. */
   week_ends_in_days?: number;
+  /** «Пригласили» only: markets a friend needs to count and the referral reward. */
+  predictions_needed?: number;
+  reward?: Money;
 }
 
 export interface CalibrationBucket {
@@ -795,7 +811,7 @@ export const api = {
   mine: () => request<MineResponse>('GET', '/mine'),
 
   rating: (
-    params: { scope?: 'all' | 'friends'; by?: 'profit' | 'accuracy'; period?: 'week' | 'month' | 'all' } = {},
+    params: { scope?: 'all' | 'friends'; by?: 'profit' | 'accuracy' | 'invites'; period?: 'week' | 'month' | 'all' } = {},
   ) => request<RatingResponse>('GET', withQuery('/rating', params)),
 
   profile: () => request<ProfileResponse>('GET', '/profile'),

@@ -1,13 +1,22 @@
 // Rating screen from docs/mockups/Rating.dc.html.
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError, type RatingResponse, type RatingRow } from '../api';
 import { Avatar } from '../components/Avatar';
 import { HonorBoard } from '../components/HonorBoard';
 import { Skeleton } from '../components/Skeleton';
-import { formatSigned, plural, pluralize } from '../format';
+import { formatMoney, formatSigned, plural, pluralize } from '../format';
 import { shareInvite } from '../invite';
-import { formatRatingValue, hasOthers, medalOf, type RatingBy, type RatingPeriod, type RatingScope } from '../rating';
+import {
+  filtersFromParams,
+  formatRatingValue,
+  hasOthers,
+  medalOf,
+  type RatingBy,
+  type RatingFilters,
+  type RatingPeriod,
+  type RatingScope,
+} from '../rating';
 import { frameLabel, weekEndsLabel } from '../rewards';
 import { useSession } from '../session';
 import { tg } from '../telegram';
@@ -21,6 +30,7 @@ const SCOPES: { key: RatingScope; label: string }[] = [
 const METRICS: { key: RatingBy; label: string }[] = [
   { key: 'profit', label: 'Прибыль' },
   { key: 'accuracy', label: 'Точность' },
+  { key: 'invites', label: 'Пригласили' },
 ];
 
 const PERIODS: { key: RatingPeriod; label: string }[] = [
@@ -30,12 +40,13 @@ const PERIODS: { key: RatingPeriod; label: string }[] = [
 ];
 
 // Filters survive switching tabs.
-let lastFilters: { scope: RatingScope; by: RatingBy; period: RatingPeriod } = { scope: 'all', by: 'profit', period: 'all' };
+let lastFilters: RatingFilters = { scope: 'all', by: 'profit', period: 'all' };
 
 type LoadState = 'loading' | 'ready' | 'error';
 
-/** "47 прогнозов · точность 64%" or, in the accuracy rating, "47 прогнозов · прибыль +312". */
+/** "47 прогнозов · точность 64%", in the accuracy rating "47 прогнозов · прибыль +312", in «Пригласили» "5 друзей · засчитано 3". */
 function rowSub(row: RatingRow, by: RatingBy): string {
+  if (by === 'invites') return `${pluralize(row.invited ?? 0, 'друг', 'друга', 'друзей')} · засчитано ${row.counted ?? 0}`;
   const count = pluralize(row.predictions, 'прогноз', 'прогноза', 'прогнозов');
   if (by === 'accuracy') return `${count} · прибыль ${formatSigned(row.profit, 0)}`;
   return row.accuracy === null ? count : `${count} · точность ${Math.round(row.accuracy * 100)}%`;
@@ -43,9 +54,12 @@ function rowSub(row: RatingRow, by: RatingBy): string {
 
 export function RatingScreen() {
   const { me } = useSession();
-  const [scope, setScope] = useState<RatingScope>(lastFilters.scope);
-  const [by, setBy] = useState<RatingBy>(lastFilters.by);
-  const [period, setPeriod] = useState<RatingPeriod>(lastFilters.period);
+  // The contest banner links to `/rating?by=invites&period=week`; without params the last filters stay.
+  const [params] = useSearchParams();
+  const [initial] = useState(() => filtersFromParams(params, lastFilters));
+  const [scope, setScope] = useState<RatingScope>(initial.scope);
+  const [by, setBy] = useState<RatingBy>(initial.by);
+  const [period, setPeriod] = useState<RatingPeriod>(initial.period);
   const [data, setData] = useState<RatingResponse | null>(null);
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
@@ -151,7 +165,19 @@ export function RatingScreen() {
           </div>
         )}
 
-        {state === 'ready' && data && scope === 'all' && <HonorBoard honor={data.honor} />}
+        {state === 'ready' && data && scope === 'all' && by !== 'invites' && <HonorBoard honor={data.honor} />}
+
+        {state === 'ready' && data && by === 'invites' && !friendsEmpty && (
+          <div className="card rating-empty">
+            <p>
+              Друг засчитывается, когда сделает прогнозы в {data.predictions_needed ?? 2} разных рынках, — и вам обоим по{' '}
+              {formatMoney(data.reward ?? '300', 0)} монет.
+            </p>
+            <button type="button" className="button-primary is-ink" onClick={invite}>
+              Пригласить друга
+            </button>
+          </div>
+        )}
 
         {friendsEmpty && (
           <div className="card rating-empty">
@@ -164,7 +190,11 @@ export function RatingScreen() {
 
         {state === 'ready' && data && !friendsEmpty && data.items.length === 0 && (
           <div className="feed-message sub">
-            {by === 'accuracy' ? 'Пока нет завершённых прогнозов за этот период.' : 'Пока здесь никого нет.'}
+            {by === 'accuracy'
+              ? 'Пока нет завершённых прогнозов за этот период.'
+              : by === 'invites'
+                ? 'За этот период пока никто не позвал друзей. Будь первым.'
+                : 'Пока здесь никого нет.'}
           </div>
         )}
 
@@ -203,8 +233,9 @@ export function RatingScreen() {
 
         {state === 'ready' && data && !friendsEmpty && (
           <p className="sub rating-footnote">
-            Прибыль считается без бонусов.
+            {by === 'invites' ? 'Считаются друзья, пришедшие по твоей ссылке за этот период.' : 'Прибыль считается без бонусов.'}
             {scope === 'all' &&
+              by !== 'invites' &&
               ` В рейтинг по точности попадают те, у кого от ${data.min_resolved} ${plural(
                 data.min_resolved,
                 'завершённого прогноза',
@@ -222,7 +253,7 @@ export function RatingScreen() {
           <span className="rating-me-text">
             <span className="rating-name">Ты</span>
             {frameLabel(data.me?.frame) && <span className="visually-hidden">{frameLabel(data.me?.frame)}</span>}
-            <span className="sub rating-me-sub">{data.me ? rowSub(data.me, by) : 'Пока не в рейтинге'}</span>
+            <span className="sub rating-me-sub">{data.me ? rowSub(data.me, by) : by === 'invites' ? 'Пока никого не позвал' : 'Пока не в рейтинге'}</span>
           </span>
           <span className="rating-value">{data.me ? formatRatingValue(data.me.value, by) : '—'}</span>
         </section>
