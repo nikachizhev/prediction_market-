@@ -28,6 +28,6 @@ npm run typecheck
 VITE_DEV_INIT_DATA=query_id=...&user=...&auth_date=...&hash=...
 ```
 
-и перезапустите `npm run dev`. Подпись действует 24 часа. Параметр запуска (`start_param`) в браузере можно передать как `?startapp=ref_abc`.
+и перезапустите `npm run dev`. При `DJANGO_DEBUG=1` подпись не устаревает, на проде — старше 24 часов отклоняется. Параметр запуска (`start_param`) в браузере можно передать как `?startapp=ref_abc`.
 
 Тема в браузере берётся из системной (`prefers-color-scheme`), в Telegram — из `colorScheme` клиента.
