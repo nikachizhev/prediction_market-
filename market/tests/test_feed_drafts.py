@@ -580,3 +580,8 @@ def test_the_model_is_told_about_live_drafts_too():
     _, post = run(message([item(1)]), now=NOW + timedelta(days=1))
     data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
     assert TITLES[0][0] in data["open_markets"]
+
+
+def test_the_prompt_asks_for_variety():
+    system = fd.system_prompt(NOW)
+    assert "не больше двух за раз" in system and "сплетни" in system and "youtube" in system
