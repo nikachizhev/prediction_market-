@@ -40,6 +40,9 @@ log = logging.getLogger(__name__)
 
 MSK = ZoneInfo("Europe/Moscow")
 RUN_EVENT = "feed_drafts_request"   # one per Moscow day: {result: pending|ok|error, offered, dropped, reason}
+MANUAL_EVENT = "feed_drafts_manual"  # `manage.py feed_drafts_now`: same props, never blocks the daily request
+MANUAL_MAX = 20
+MANUAL_EXTRA = 5                     # asked on top of the wanted number: some proposals are always dropped
 TITLE_MIN, TITLE_MAX = 10, 120
 RULES_MIN, RULES_MAX = 15, 1000
 SOURCE_NAME_MAX = 120               # Question.ai_source
@@ -147,12 +150,12 @@ def live_drafts(now: datetime):
     return MarketDraft.objects.filter(feed=True, question__isnull=True, skipped_at__isnull=True, expires_at__gt=now)
 
 
-def system_prompt(now: datetime) -> str:
+def system_prompt(now: datetime, count: int | None = None) -> str:
     today = timezone.localtime(now, MSK).date()
     return PROMPT % {
         "today": f"{today.isoformat()}, {WEEKDAYS[today.weekday()]}",
         "days": settings.FEED_DRAFTS_HORIZON_DAYS,
-        "count": settings.FEED_DRAFTS_PER_DAY,
+        "count": count or settings.FEED_DRAFTS_PER_DAY,
         "categories": ", ".join(f'"{slug}" ({label})' for slug, label in CATEGORIES),
     }
 
@@ -230,7 +233,8 @@ def fetch_youtube() -> list[dict]:
     return videos
 
 
-def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None) -> dict:
+def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None,
+                 count: int | None = None) -> dict:
     """Only the date, the categories, the rules, public trends and the titles of open feed markets:
     no names, IDs or balances."""
     # Live drafts too: the model doesn't see them otherwise and proposes them again, only to be dropped as similar.
@@ -239,7 +243,7 @@ def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[
     data = {"open_markets": titles, "trends": trends or [], "youtube": youtube or []}
     return {
         "model": settings.AI_RESOLVE_MODEL,
-        "messages": [{"role": "system", "content": system_prompt(now)},
+        "messages": [{"role": "system", "content": system_prompt(now, count)},
                      {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
         "tools": [{"type": "openrouter:web_search",
                    "parameters": {"engine": settings.AI_RESOLVE_ENGINE, "max_results": SEARCH_RESULTS}}],
@@ -249,10 +253,11 @@ def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[
     }
 
 
-def ask_model(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None) -> dict:
+def ask_model(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None,
+              count: int | None = None) -> dict:
     try:
         response = requests.post(f"{settings.AI_RESOLVE_URL.rstrip('/')}/chat/completions",
-                                 json=request_body(now, trends, youtube), timeout=(5, settings.AI_RESOLVE_TIMEOUT),
+                                 json=request_body(now, trends, youtube, count), timeout=(5, settings.AI_RESOLVE_TIMEOUT),
                                  headers={"Authorization": f"Bearer {settings.AI_RESOLVE_API_KEY}"})
         response.raise_for_status()
         message = response.json()["choices"][0]["message"]
@@ -338,9 +343,11 @@ def check_item(item, cited: set[str], now: datetime) -> tuple[dict | None, str]:
             "resolves_at": resolves_at.astimezone(MSK), "source_url": url, "ai_source": source_name(url)}, ""
 
 
-def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = frozenset()
+def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = frozenset(), limit: int | None = None
           ) -> tuple[list[dict], dict[str, int]]:
-    """Proposals that passed, at most FEED_DRAFTS_PER_DAY, and how many were dropped by reason. Raises NoAnswer."""
+    """Proposals that passed, at most `limit` (FEED_DRAFTS_PER_DAY), and how many were dropped by reason.
+    Raises NoAnswer."""
+    limit = limit or settings.FEED_DRAFTS_PER_DAY
     content = message.get("content")
     if not isinstance(content, str):
         raise NoAnswer("content")
@@ -363,7 +370,7 @@ def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = fro
             words = topic(fields["title"])
             if any(similarity(words, other) >= THRESHOLD for other in taken):
                 fields, reason = None, "similar"
-            elif len(passed) >= settings.FEED_DRAFTS_PER_DAY:
+            elif len(passed) >= limit:
                 fields, reason = None, "limit"
             else:
                 taken.append(words)
@@ -396,10 +403,31 @@ def tick(now: datetime | None = None) -> int:
     event = _claim(now)
     if event is None:
         return 0
+    return _generate(event, now)
+
+
+def run_now(count: int, now: datetime | None = None) -> dict:
+    """An extra request right now, for the team to see what the model offers (`manage.py feed_drafts_now`).
+
+    Asks for a few more than `count` and keeps at most `count`; drafts go to the moderators as usual. Recorded
+    as MANUAL_EVENT, so the daily request still runs. Returns the event's props.
+    """
+    if not enabled():
+        raise NoAnswer("disabled")
+    count = max(1, min(int(count), MANUAL_MAX))
+    now = now or timezone.now()
+    event = log_event(None, MANUAL_EVENT, {"result": "pending", "wanted": count})
+    _generate(event, now, count)
+    event.refresh_from_db()
+    return event.props
+
+
+def _generate(event: Event, now: datetime, count: int | None = None) -> int:
+    """Ask the model, check the answer, save what passed as feed drafts; the outcome goes to `event`."""
     trends, youtube = fetch_trends(), fetch_youtube()
     try:
-        message = ask_model(now, trends, youtube)
-        proposals, dropped = check(message, timezone.now(), {video["url"] for video in youtube})
+        message = ask_model(now, trends, youtube, count + MANUAL_EXTRA if count else None)
+        proposals, dropped = check(message, timezone.now(), {video["url"] for video in youtube}, count)
     except NoAnswer as exc:
         log.warning("Feed drafts: no usable answer (%s)", exc)
         _save(event, result="error", reason=str(exc), trends=len(trends), youtube=len(youtube))
