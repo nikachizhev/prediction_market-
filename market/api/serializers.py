@@ -79,15 +79,9 @@ def me(trader: Trader) -> dict:
 
 
 def contest(now=None) -> dict | None:
-    """The running contest for the feed banner, or None once CONTEST_ENDS_AT passed or it is unset."""
-    raw = (settings.CONTEST_ENDS_AT or "").strip()
-    if not raw:
-        return None
-    ends = datetime.fromisoformat(raw)
-    if (now or timezone.now()) >= ends:
-        return None
-    return {"ends_at": iso(ends), "predictions_needed": settings.REFERRAL_PREDICTIONS,
-            "reward": money(Decimal(settings.REFERRAL_REWARD))}
+    """The running contest for the feed banner (see `market.contest`)."""
+    from .. import contest as contest_state
+    return contest_state.state(now)
 
 
 def streak(trader: Trader) -> dict:

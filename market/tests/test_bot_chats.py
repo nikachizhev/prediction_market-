@@ -609,3 +609,94 @@ def test_setup_bot_sets_group_commands(bot):
     assert [c["command"] for c in group_list["commands"]] == ["markets", "top", "settings", "market"]
     private = [d for d in bot.sent("setMyCommands") if not d.get("scope")]
     assert private[0]["commands"][0]["command"] == "start"
+
+
+# --- chats the database lost (move to a new server, 17.12.2026) ---------------------------------
+
+BOT_ID = 777
+
+
+class LostChatBot(Bot):
+    """Telegram for a chat the new database does not know: answers getChatMember about the bot itself."""
+
+    def __init__(self, status="administrator"):
+        super().__init__()
+        self.status = status
+
+    def __call__(self, method, **data):
+        if method == "getChatMember":
+            self.calls.append((method, data))
+            if method in self.fail:
+                raise TelegramError("nope")
+            return {"status": self.status, "user": {"id": data["user_id"], "is_bot": True}}
+        return super().__call__(method, **data)
+
+
+@pytest.fixture
+def lost():
+    fake = LostChatBot()
+    bot_chats._revive_checked.clear()
+    with override_settings(TELEGRAM_BOT_TOKEN=f"{BOT_ID}:T"), patch("market.telegram.api", side_effect=fake):
+        yield fake
+    bot_chats._revive_checked.clear()
+
+
+def chat_text(text, by=ANYA):
+    update = message(text, by=by)
+    update["message"]["chat"]["title"] = "Группа ПИ-24"
+    return update
+
+
+@pytest.mark.django_db
+@override_settings(CONTEST_ENDS_AT=(timezone.now() + timedelta(days=1)).isoformat())
+def test_lost_chat_with_the_bot_as_admin_comes_back_at_the_first_message(lost):
+    anya = make("Аня", ANYA)
+    handle_update(chat_text("всем привет"))
+    group = Group.objects.get(telegram_chat_id=CHAT)
+    assert group.kind == "chat" and group.bot_active and group.name == "Группа ПИ-24"
+    (ask,) = lost.sent("getChatMember")
+    assert ask["chat_id"] == CHAT and ask["user_id"] == BOT_ID
+    (greeting,) = lost.sent("sendMessage", CHAT)
+    assert greeting["text"].startswith("Я снова работаю в этом чате.")
+    assert "конкурс — открой @PredBot, на старте 1000 монет" in greeting["text"]
+    assert greeting["reply_markup"]["inline_keyboard"][0][0]["text"] == "Открыть рынки чата"
+    assert group.pinned_message_id == lost.sent("pinChatMessage")[0]["message_id"]
+    assert GroupMembership.objects.get(group=group, trader=anya).status == "active"
+    # Known from now on: no more questions to Telegram, no second greeting.
+    handle_update(chat_text("ещё сообщение"))
+    assert len(lost.sent("getChatMember")) == 1 and len(lost.sent("sendMessage", CHAT)) == 1
+
+
+@pytest.mark.django_db
+@override_settings(CONTEST_ENDS_AT="")
+def test_lost_chat_answers_a_command_after_coming_back(lost):
+    handle_update(chat_text("/markets"))
+    texts = [d["text"] for d in lost.sent("sendMessage", CHAT)]
+    assert len(texts) == 2 and texts[0] == bot_chats.RETURNED  # no contest line once it is over
+    assert bot_chats.UNKNOWN_CHAT not in texts
+
+
+@pytest.mark.django_db
+def test_lost_chat_where_the_bot_is_not_an_admin_stays_silent_and_is_asked_rarely(lost):
+    lost.status = "member"
+    handle_update(chat_text("всем привет"))
+    handle_update(chat_text("и снова"))
+    assert not Group.objects.exists()
+    assert len(lost.sent("getChatMember")) == 1 and not lost.sent("sendMessage")
+    handle_update(chat_text("/top"))
+    (hint,) = lost.sent("sendMessage", CHAT)
+    assert hint["text"] == bot_chats.UNKNOWN_CHAT
+
+
+@pytest.mark.django_db
+def test_lost_chat_survives_telegram_errors(lost):
+    lost.fail = {"getChatMember"}
+    handle_update(chat_text("всем привет"))
+    assert not Group.objects.exists() and not lost.sent("sendMessage")
+
+
+@pytest.mark.django_db
+def test_known_chat_is_never_checked(lost):
+    chat()
+    handle_update(chat_text("всем привет"))
+    assert not lost.sent("getChatMember")
