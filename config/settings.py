@@ -183,6 +183,7 @@ FEED_DRAFTS_YOUTUBE_REGION = "RU"
 FEED_DRAFTS_HORIZON_DAYS = 14
 FEED_DRAFTS_HOUR = 9
 FEED_DRAFTS_HOURS = 48          # a draft not used by then expires
+FEED_DRAFTS_TIMEOUT = 180       # seconds: one answer with search and up to ~25 markets; AI_RESOLVE_TIMEOUT is too short
 # One message to everyone (spec E12.6, T51): bot messages per second, below Telegram's ~30/s.
 BROADCAST_RATE = 20
 

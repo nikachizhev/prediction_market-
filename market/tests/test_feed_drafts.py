@@ -637,3 +637,9 @@ def test_drafts_now_when_off_or_broken(settings):
     with http(message([item(0)])) as post, pytest.raises(CommandError, match="выключены"):
         call_command("feed_drafts_now", stdout=StringIO())
     assert not post.called
+
+
+def test_drafts_have_their_own_long_timeout(settings):
+    settings.FEED_DRAFTS_TIMEOUT = 180
+    _, post = run(message([item(0)]))
+    assert post.call_args.kwargs["timeout"] == (5, 180)
