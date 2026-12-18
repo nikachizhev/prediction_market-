@@ -7,6 +7,8 @@ DATABASES['default']['TEST'] = {'NAME': os.environ.get('SAFETY_TEST_DATABASE', '
 EMAIL_BACKEND = 'django.core.mail.backends.locmem.EmailBackend'
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""
+# The daily digest never goes out from tests; test_daily_digest.py turns it on with a mocked bot.
+DAILY_DIGEST_ENABLED = False
 # Tests never fetch Google Trends or YouTube (a developer's .env may hold a key); the feed drafts tests mock them.
 FEED_DRAFTS_TRENDS_URL = ""
 YOUTUBE_API_KEY = ""

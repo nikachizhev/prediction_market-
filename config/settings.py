@@ -232,6 +232,9 @@ GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
 TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 MODERATION_BOT_TOKEN = os.environ.get("MODERATION_BOT_TOKEN", "")
 MODERATION_ADMIN_IDS = tuple(x.strip() for x in os.environ.get("MODERATION_ADMIN_IDS", "").split(",") if x.strip())
+# Daily numbers for the team in the moderation bot (market/daily_digest.py): yesterday's, after this Moscow hour.
+DAILY_DIGEST_ENABLED = os.environ.get("DAILY_DIGEST_ENABLED", "1") == "1"
+DAILY_DIGEST_HOUR = 9
 TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
 TELEGRAM_APP_NAME = os.environ.get("TELEGRAM_APP_NAME", "app")  # short name of the Mini App in BotFather
 TELEGRAM_INIT_DATA_MAX_AGE = 24 * 3600
