@@ -11,9 +11,9 @@ class GitHubRepoAdmin(admin.ModelAdmin):
 
 @admin.register(NewsArticle)
 class NewsArticleAdmin(admin.ModelAdmin):
-    list_display = ("title", "source_name", "category", "published_at", "status", "reason", "attempts", "question")
-    list_filter = ("status", "category", "feed_url")
-    search_fields = ("title", "url", "source_name")
+    list_display = ("title", "published_at", "status", "reason", "attempts", "question")
+    list_filter = ("status", "feed_url")
+    search_fields = ("title", "url")
     readonly_fields = tuple(field.name for field in NewsArticle._meta.fields)
 
     def has_add_permission(self, request):

@@ -228,12 +228,6 @@ export const tg = {
     else window.open(url, '_blank', 'noopener');
   },
 
-  openLink(url: string): void {
-    const app = webApp();
-    if (app && typeof app.openLink === 'function') app.openLink(url);
-    else window.open(url, '_blank', 'noopener,noreferrer');
-  },
-
   /** True when the client can ask for permission to receive bot messages. */
   get canRequestWriteAccess(): boolean {
     const app = webApp();

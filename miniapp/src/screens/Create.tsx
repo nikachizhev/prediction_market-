@@ -132,12 +132,6 @@ export function CreateScreen() {
   // «Создать рынок для чата» opens «Создать» as /create?chat=<code> with the chat picked.
   const [draft, setDraftState] = useState<CreateDraft>(() => {
     const loaded = loadDraft();
-    const topic = (params.get('topic') || '').trim();
-    if (topic) {
-      const fromTopic: CreateDraft = { ...defaultDraft(), line: topic.slice(0, 140), chat: params.get('chat') || null };
-      saveDraft(fromTopic);
-      return fromTopic;
-    }
     const chat = params.get('chat');
     if (!chat || chat === loaded.chat) return loaded;
     // The helper's ready market was made for another place: start over from its line.
