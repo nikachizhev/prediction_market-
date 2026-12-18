@@ -54,6 +54,56 @@ export interface Me {
   badges?: BadgeKind[];
   /** The running contest (18–20.12.2026) for the feed banner; null or missing — none. */
   contest?: Contest | null;
+  /** The giveaway (18–30.12.2026, draw 31.12) while it is shown; null or missing — none. */
+  giveaway?: GiveawayAnnouncement | null;
+}
+
+export interface GiveawayAnnouncement {
+  starts_at: string;
+  /** Tickets are collected until this moment. */
+  ends_at: string;
+  draw_at: string;
+  /** In the order they are drawn. */
+  prizes: string[];
+}
+
+export interface GiveawayRules {
+  min_stake: Money;
+  min_forecasts: number;
+  min_markets: number;
+  friend_tickets: number;
+  friends_cap: number;
+  market_tickets: number;
+  markets_cap: number;
+  market_participants: number;
+  day_tickets: number;
+  days_cap: number;
+}
+
+export interface GiveawayMe {
+  /** Enough forecasts in enough markets of other authors. */
+  plays: boolean;
+  /** Plays and holds tickets (the team plays without them). */
+  eligible: boolean;
+  excluded: boolean;
+  forecasts: number;
+  markets: number;
+  days: number;
+  friends: number;
+  big_markets: number;
+  tickets: number;
+  parts: { friends: number; markets: number; days: number };
+}
+
+export interface GiveawayState extends GiveawayAnnouncement {
+  collecting: boolean;
+  organizer: string;
+  /** How the prizes come, e.g. "GTA 6 — на диске для PlayStation 5."; may be empty. */
+  prizes_note: string;
+  rules: GiveawayRules;
+  me: GiveawayMe;
+  participants: number;
+  tickets_total: number;
 }
 
 export interface Contest {
@@ -815,6 +865,9 @@ export const api = {
   ) => request<RatingResponse>('GET', withQuery('/rating', params)),
 
   profile: () => request<ProfileResponse>('GET', '/profile'),
+
+  /** «Розыгрыш»: my tickets, the rules and the totals; 404 when there is no giveaway. */
+  giveaway: () => request<GiveawayState>('GET', '/giveaway'),
 
   /** Someone else's profile (phase 3f); 404 — unknown trader. */
   trader: (id: number) => request<TraderProfile>('GET', `/traders/${id}`),

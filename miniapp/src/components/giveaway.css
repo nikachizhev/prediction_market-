@@ -1,0 +1,137 @@
+/* Giveaway 18–30.12.2026: the feed banner and the «Розыгрыш» screen. */
+
+.giveaway-banner {
+  margin: 0 var(--gutter) 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1.5px solid var(--gold-ink, var(--ink));
+}
+
+.giveaway-banner-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.giveaway-banner-status {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--gold-ink, var(--ink));
+  font-variant-numeric: tabular-nums;
+}
+
+.giveaway-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.giveaway-main {
+  flex: 1 1 auto;
+  height: 44px;
+  font-size: 15px;
+}
+
+.giveaway-ghost {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 16px;
+  border: 1.5px solid var(--ink);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.giveaway {
+  padding: 12px var(--gutter) 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.giveaway-title {
+  margin: 4px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.giveaway-dates {
+  margin: 0;
+}
+
+.giveaway-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.giveaway-tickets {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.giveaway-tickets-number {
+  font-size: 44px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.giveaway-note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.giveaway-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.giveaway-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+
+.giveaway-row-value {
+  font-weight: 600;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.giveaway-rules {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.giveaway-section-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+/* On the screen both buttons share the row equally and never wrap. */
+.giveaway-card .giveaway-actions > button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 0 10px;
+  white-space: nowrap;
+}

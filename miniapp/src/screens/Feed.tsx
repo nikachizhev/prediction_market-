@@ -7,6 +7,7 @@ import { readFeedFilters, updateFeedFilter } from '../feedFilters';
 import { BalancePill } from '../components/BalancePill';
 import { ChatTag } from '../components/ChatTag';
 import { ContestBanner } from '../components/ContestBanner';
+import { GiveawayBanner } from '../components/GiveawayBanner';
 import { NotificationBell } from '../components/NotificationBell';
 import { MarketCardView } from '../components/MarketCardView';
 import { CardSkeleton } from '../components/Skeleton';
@@ -214,7 +215,9 @@ export function FeedScreen() {
         <NotificationBell />
       </header>
 
-      {me?.contest && <ContestBanner contest={me.contest} referralLink={me.referral_link} />}
+      {me?.giveaway && <GiveawayBanner giveaway={me.giveaway} referralLink={me.referral_link} />}
+      {/* One banner at a time: while the giveaway runs, the contest stays on the rating screen. */}
+      {me?.contest && !me.giveaway && <ContestBanner contest={me.contest} referralLink={me.referral_link} />}
 
       {chats.length > 0 && (
         <nav aria-label="Мои чаты" className="feed-chats">

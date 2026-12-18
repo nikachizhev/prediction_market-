@@ -9,6 +9,7 @@ export { CreatedScreen } from './Created';
 export { RatingScreen } from './Rating';
 export { ProfileScreen } from './Profile';
 export { TraderScreen } from './Trader';
+export { GiveawayScreen } from './Giveaway';
 export { NotificationsScreen } from './Notifications';
 export { ChatScreen } from './Chat';
 export { ChallengeScreen, ChallengesTab, NewChallengeScreen } from './Challenge';

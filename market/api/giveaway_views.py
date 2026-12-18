@@ -43,6 +43,7 @@ def giveaway_state(request):
         **announcement(),
         "collecting": giveaway.collecting(),
         "organizer": settings.GIVEAWAY_ORGANIZER,
+        "prizes_note": settings.GIVEAWAY_PRIZES_NOTE,
         "rules": rules(),
         "me": {"plays": s.plays, "eligible": s.eligible, "excluded": s.excluded, "forecasts": s.forecasts,
                "markets": len(s.markets), "days": len(s.days), "friends": s.friends, "big_markets": s.big_markets,
