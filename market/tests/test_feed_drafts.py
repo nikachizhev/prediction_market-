@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 import requests
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 from django.utils import timezone
 
 from market import feed_drafts as fd, moderation_bot as bot, services
@@ -601,3 +601,39 @@ def test_the_same_event_in_other_words_is_still_a_duplicate():
     again = item(2, question="Обыграет ли «Барселона» «Реал Сосьедад» с разницей в 2 мяча?")
     count, _ = run(message([first, again]))
     assert count == 1 and last_run().props["dropped"] == {"similar": 1}
+
+
+# --- drafts on demand (manage.py feed_drafts_now) ------------------------------------------------
+
+def test_drafts_now_keep_the_wanted_number_and_ask_for_a_few_more():
+    with http(message([item(i) for i in range(6)])) as post:
+        out = StringIO()
+        call_command("feed_drafts_now", "--count", "3", stdout=out)
+    assert len(drafts()) == 3 and "Черновиков: 3" in out.getvalue()
+    assert "Предложи до 8 рынков" in post.call_args.kwargs["json"]["messages"][0]["content"]
+    manual = Event.objects.get(name=fd.MANUAL_EVENT)
+    assert manual.props == {"result": "ok", "wanted": 3, "offered": 3, "dropped": {"limit": 3},
+                            "trends": 0, "youtube": 0}
+
+
+def test_drafts_now_do_not_block_the_daily_request():
+    with http(message([item(0)])):
+        call_command("feed_drafts_now", "--count", "1", stdout=StringIO())
+    count, post = run(message([item(1)]))
+    assert count == 1 and post.call_count == 1
+
+
+@pytest.mark.parametrize("count", ["0", "21"])
+def test_drafts_now_count_is_bounded(count):
+    with http(message([item(0)])) as post, pytest.raises(CommandError):
+        call_command("feed_drafts_now", "--count", count, stdout=StringIO())
+    assert not post.called
+
+
+def test_drafts_now_when_off_or_broken(settings):
+    with http(message([], content="не JSON")), pytest.raises(CommandError, match="годного ответа"):
+        call_command("feed_drafts_now", stdout=StringIO())
+    settings.FEED_DRAFTS_ENABLED = False
+    with http(message([item(0)])) as post, pytest.raises(CommandError, match="выключены"):
+        call_command("feed_drafts_now", stdout=StringIO())
+    assert not post.called
