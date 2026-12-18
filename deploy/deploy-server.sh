@@ -12,7 +12,8 @@ HOST="${DEPLOY_HOST:-2-56-179-137.sslip.io}"
 APP=/opt/prediction_market/app
 
 cd "$(git rev-parse --show-toplevel)"
-REV="$(git rev-parse --short "$REF")"
+# An annotated tag has its own object id: always record the commit it points to.
+REV="$(git rev-parse --short "$REF^{commit}")"
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 
