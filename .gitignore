@@ -16,5 +16,5 @@ staticfiles/
 .claude/worktrees/
 
 # Mini App frontend
-miniapp/node_modules/
+miniapp/node_modules
 miniapp/dist/
