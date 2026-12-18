@@ -110,7 +110,7 @@ def test_a_good_answer_gives_at_most_the_daily_number_of_drafts(settings):
     assert first.expires_at == NOW + timedelta(hours=48) and first.shown_cost == 100
     assert first.offered == {} and first.question is None
     assert Event.objects.filter(name=FEED_DRAFT_OFFERED).count() == 5
-    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}, "trends": 0}
+    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}, "trends": 0, "youtube": 0}
     assert post.call_count == 1
 
 
@@ -224,7 +224,7 @@ def test_one_request_a_day_even_after_a_failure():
         assert fd.tick(NOW) == 0
         assert fd.tick(NOW + timedelta(hours=1)) == 0
     assert post.call_count == 1
-    assert last_run().props == {"result": "error", "reason": "Timeout", "trends": 0}
+    assert last_run().props == {"result": "error", "reason": "Timeout", "trends": 0, "youtube": 0}
     _, post = run(message([item(0)]), now=NOW + timedelta(hours=2))
     assert not post.called
     tomorrow = NOW + timedelta(days=1)
@@ -498,3 +498,78 @@ def test_trends_are_capped(trends_on):
     items = "".join(f"<item><title>тренд {i}</title></item>" for i in range(40))
     with page(f'<rss xmlns:ht="https://trends.google.com/trending/rss"><channel>{items}</channel></rss>'.encode()):
         assert len(fd.fetch_trends()) == fd.TRENDS_MAX
+
+
+# --- YouTube trending ---------------------------------------------------------------------------
+
+KEY = "AIza-SECRET-KEY"
+VIDEO_URL = "https://www.youtube.com/watch?v=abcDEF12345"
+
+
+def youtube_items():
+    return {"items": [
+        {"id": "abcDEF12345", "snippet": {"title": "Stray Kids  \"Irreplaceable\" M/V", "channelTitle": "JYP",
+                                          "publishedAt": "2026-11-19T09:00:00Z", "categoryId": "10"},
+         "statistics": {"viewCount": "10657919"}},
+        {"id": "../../evil", "snippet": {"title": "bad id"}, "statistics": {"viewCount": "1"}},
+        {"id": "zzzZZZ00000", "snippet": {"title": "Без просмотров", "categoryId": "999"}},
+        {"id": "yyyYYY11111", "snippet": {"title": ""}},
+        "junk",
+    ]}
+
+
+def api(payload=None, status=200, error=None):
+    response = MagicMock(status_code=status)
+    response.json.return_value = payload if payload is not None else youtube_items()
+    response.raise_for_status.side_effect = None if status == 200 else requests.HTTPError(f"403 for url ...key={KEY}")
+    return patch("market.feed_drafts.requests.get", return_value=response, side_effect=error)
+
+
+@pytest.fixture
+def youtube_on(settings):
+    settings.YOUTUBE_API_KEY = KEY
+
+
+def test_youtube_trending_goes_to_the_model_and_its_video_may_be_the_source(youtube_on):
+    by_views = item(4, question="Наберёт ли клип Stray Kids 25 млн просмотров к 24 ноября?", source=VIDEO_URL)
+    with api() as get:
+        count, post = run(message([by_views], cited=[]))
+    params = get.call_args.kwargs["params"]
+    assert get.call_args.args[0] == fd.YOUTUBE_URL
+    assert params["chart"] == "mostPopular" and params["regionCode"] == "RU" and params["key"] == KEY
+    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+    assert data["youtube"] == [
+        {"title": 'Stray Kids "Irreplaceable" M/V', "channel": "JYP", "views": 10657919, "published": "2026-11-19",
+         "category": "музыка", "url": VIDEO_URL},
+        {"title": "Без просмотров", "channel": "", "views": None, "published": "", "category": "",
+         "url": "https://www.youtube.com/watch?v=zzzZZZ00000"},
+    ]
+    assert count == 1 and drafts()[0].source_url == VIDEO_URL and drafts()[0].ai_source == "youtube.com"
+    assert last_run().props["youtube"] == 2
+    assert KEY not in post.call_args.kwargs["json"]["messages"][1]["content"]
+
+
+def test_a_youtube_link_we_did_not_give_is_not_a_source(youtube_on):
+    made_up = item(4, source="https://www.youtube.com/watch?v=madeUp99999")
+    with api():
+        count, _ = run(message([made_up], cited=[]))
+    assert count == 0
+
+
+@pytest.mark.parametrize("trouble", [
+    {"status": 403}, {"error": requests.ConnectionError(f"https://x/?key={KEY}")},
+    {"payload": {"error": "quota"}}, {"payload": {"items": "many"}},
+])
+def test_no_youtube_still_asks_the_model_and_never_logs_the_key(youtube_on, trouble, caplog):
+    with api(**trouble):
+        count, post = run(message([item(0)]))
+    assert count == 1
+    assert json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["youtube"] == []
+    assert KEY not in caplog.text
+
+
+def test_no_key_means_no_youtube_request(settings):
+    settings.YOUTUBE_API_KEY = ""
+    with patch("market.feed_drafts.requests.get") as get:
+        run(message([item(0)]))
+    assert not get.called

@@ -177,6 +177,9 @@ FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
 FEED_DRAFTS_PER_DAY = 8
 # Today's top searches in Russia (Google Trends RSS) go to the model as a starting point; empty — no trends.
 FEED_DRAFTS_TRENDS_URL = os.environ.get("FEED_DRAFTS_TRENDS_URL", "https://trends.google.com/trending/rss?geo=RU")
+# YouTube trending in FEED_DRAFTS_YOUTUBE_REGION (YouTube Data API v3, public data, 1 quota unit a day); no key — none.
+YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
+FEED_DRAFTS_YOUTUBE_REGION = "RU"
 FEED_DRAFTS_HORIZON_DAYS = 14
 FEED_DRAFTS_HOUR = 9
 FEED_DRAFTS_HOURS = 48          # a draft not used by then expires
