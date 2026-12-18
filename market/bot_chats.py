@@ -1,8 +1,7 @@
 """The bot in closed chats (spec E8.1, E8.4, E8.5): joining a chat, membership updates, commands,
 admin settings and the chat outbox (`ChatPost`).
 
-Privacy mode stays on; a bot with administrator rights receives group messages.
-Ordinary text is only processed by auto-markets in explicitly opted-in chats.
+Privacy mode stays on: in a chat the bot sees only commands, service messages and replies to itself.
 Buttons in groups are plain URLs (Telegram has no web_app buttons there). Texts never say who bet how:
 only the question, the probability, the number of participants and the outcome.
 """
@@ -177,9 +176,6 @@ def _bot_status(event: dict) -> None:
         # Frozen: no new markets, open ones live to their outcome, members stay as last known.
         group.bot_active = False
         group.save(update_fields=["bot_active"])
-        from . import chat_auto_markets
-        if group.auto_markets_since:
-            chat_auto_markets.set_enabled(group.pk, False)
     if status in ("member", "restricted") and old_status not in ("member", "restricted"):
         _say(chat["id"], f"{NOT_ADMIN}\n{FROZEN}" if was_active else NOT_ADMIN)
 
@@ -259,8 +255,6 @@ def _message(message: dict) -> None:
                 chats.set_membership(group, joined, True)
         return
     _command(message)
-    from . import chat_auto_markets
-    chat_auto_markets.observe_message(message)
 
 
 def _migrate(old_id: int, new_id: int) -> None:
@@ -391,9 +385,7 @@ def settings_text(group: Group) -> str:
             f"{ANNOUNCED_HINT.format(people=_people(settings.CHAT_ANNOUNCE_PARTICIPANTS))}\n\n"
             f"Цена создания рынка: {cost} {plural(cost, 'монета', 'монеты', 'монет')} — {how}.\n"
             f"{PRICE_HINT}\n\n"
-            "Кнопками ниже выбирай режим сообщений и цену, включай и выключай ИИ-помощника."
-            + ("\n\nАвто-рынки: раз в день по обсуждению чата. При включении бот предупредит участников."
-               if settings.CHAT_AUTO_MARKETS_ENABLED or group.auto_markets_since else ""))
+            "Кнопками ниже выбирай режим сообщений и цену, включай и выключай ИИ-помощника.")
 
 
 def settings_keyboard(group: Group) -> dict:
@@ -406,8 +398,6 @@ def settings_keyboard(group: Group) -> dict:
     rows = [[{"text": f"✓ {label}" if mode == current else label, "callback_data": f"{base}:mode:{mode}"}
              for mode, label in CHAT_POST_MODES]]
     rows.append(switch("ИИ-помощник", group.assist_enabled, f"{base}:assist"))
-    if settings.CHAT_AUTO_MARKETS_ENABLED or group.auto_markets_since:
-        rows.append(switch("Авто-рынки", bool(group.auto_markets_since), f"{base}:auto"))
     prices = [{"text": f"✓ {c}" if group.creation_cost == c else str(c), "callback_data": f"{base}:cost:{c}"}
               for c in _cost_choices()]
     rows += [prices[i:i + 4] for i in range(0, len(prices), 4)]
@@ -466,22 +456,7 @@ def _settings_press(callback: dict) -> None:
     if not chats.is_admin(group, (callback.get("from") or {}).get("id") or 0):
         _answer(callback, ALERT_ADMINS_ONLY, alert=True)
         return
-    if parts[2] == "auto":
-        from . import chat_auto_markets
-        if group.auto_markets_since:
-            group = chat_auto_markets.set_enabled(group.pk, False)
-            _say(group.telegram_chat_id, chat_auto_markets.OFF_NOTICE)
-        else:
-            if not chat_auto_markets.enabled() or not group.bot_active:
-                _answer(callback, "Авто-рынки недоступны: проверь настройки ИИ и права бота.", alert=True)
-                return
-            # Announce in the group before storing any conversation text.
-            if _say(group.telegram_chat_id, chat_auto_markets.NOTICE) is None:
-                _answer(callback, "Не удалось предупредить участников. Авто-рынки не включены.", alert=True)
-                return
-            group = chat_auto_markets.set_enabled(group.pk, True)
-    else:
-        group = _change(group.pk, parts[2], parts[3] if len(parts) > 3 else "")
+    group = _change(group.pk, parts[2], parts[3] if len(parts) > 3 else "")
     if group is None:
         _answer(callback, NO_SUCH)
         return

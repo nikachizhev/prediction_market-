@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Case, Count, IntegerField, Q, Value, When
+from django.db.models import Count, Q
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
@@ -97,21 +97,10 @@ def side_of(value) -> str:
 def feed_markets(trader: Trader):
     """Markets the Mini App lists: visible, top-level LMSR, not hidden by complaints.
 
-    Closed chats' markets stay out of the public feed, its search and recommendations.
-    The separate private feed uses chat_feed_markets instead.
+    Closed chats' markets stay inside their chat (spec E8.3): never in the feed, search or similar.
     """
     return (visible_questions(trader).filter(kind=Question.Kind.LMSR, hidden_at__isnull=True, parent__isnull=True)
             .exclude(group__kind="chat").select_related("group"))
-
-
-def chat_feed_markets(trader: Trader):
-    """Markets of the trader's known chats, with the same membership check as opening a chat."""
-    group_ids = [group.pk for group in chats.chats_of(trader) if chats.check_member(trader, group)]
-    # Recheck the active-membership condition in the query itself: an exit may have arrived in the meantime.
-    return (visible_questions(trader)
-            .filter(group_id__in=group_ids, group__kind="chat", kind=Question.Kind.LMSR,
-                    parent__isnull=True, hidden_at__isnull=True)
-            .select_related("group"))
 
 
 def get_market(trader: Trader, pk: int) -> Question:
@@ -240,29 +229,15 @@ def markets(request):
     trader = request.trader
     now = timezone.now()
     from ..recommendations import exclude_dismissed, recommended, reason
-    scope = request.GET.get("scope", "public")
-    if scope not in ("", "public", "chats"):
-        raise BadRequest("Неизвестный раздел рынков.")
-    private = scope == "chats"
-    if private:
-        qs = chat_feed_markets(trader)
-    else:
-        qs = exclude_dismissed(feed_markets(trader), trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
+    qs = exclude_dismissed(feed_markets(trader), trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
     category = request.GET.get("category", "")
     if category:
         qs = qs.filter(category=category)
     query = request.GET.get("q", "").strip()
     if query:
         qs = qs.filter(title__icontains=query)
-    sort = "new" if private else request.GET.get("sort", "hot")
-    if private:
-        # Keep actionable markets first, ordered by creation time across all chats.
-        # Completed markets are still accessible in the same section beneath them.
-        qs = qs.annotate(finished=Case(
-            When(status__in=[Question.Status.OPEN, Question.Status.CLOSED], then=Value(0)),
-            default=Value(1), output_field=IntegerField(),
-        )).order_by("finished", "-created_at", "-id")
-    elif sort == "recommended":
+    sort = request.GET.get("sort", "hot")
+    if sort == "recommended":
         qs = recommended(qs, trader, now)
     elif sort == "new":
         qs = qs.order_by("-created_at", "-id")

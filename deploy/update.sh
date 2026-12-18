@@ -39,10 +39,6 @@ update() {
 	fi
 	install -m 644 deploy/systemd/pm-bot-jobs.service /etc/systemd/system/pm-bot-jobs.service
 	systemctl daemon-reload
-	install -m 644 deploy/systemd/pm-news.service /etc/systemd/system/pm-news.service
-	systemctl daemon-reload
-	systemctl enable pm-news
-	systemctl restart pm-news
 	systemctl restart pm-web pm-worker
 	if grep -q '^TELEGRAM_BOT_TOKEN=.' .env; then
 		systemctl enable pm-bot-jobs

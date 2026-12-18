@@ -41,9 +41,6 @@ MODERATION_ADMIN_IDS=
 LLM_API_KEY=
 WHEEL_ENABLED=0
 FEED_DRAFTS_ENABLED=0
-NEWS_ENABLED=0
-AUTO_MARKET_TOPIC=cs2
-NEWS_FEEDS=https://www.hltv.org/rss/news
 ENV
 		echo "Created $APP/.env: fill in TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME and LLM_API_KEY."
 	fi
@@ -66,7 +63,7 @@ ENV
 	as_pm "$VENV/bin/python" manage.py migrate --noinput
 	as_pm "$VENV/bin/python" manage.py collectstatic --noinput -v 0
 
-	local services=(pm-web pm-worker pm-premoderation pm-news)
+	local services=(pm-web pm-worker pm-premoderation)
 	if grep -q '^TELEGRAM_BOT_TOKEN=.' .env; then
 		services+=(pm-bot pm-bot-jobs)
 	else

@@ -132,14 +132,6 @@ describe('api client', () => {
     expect(fetch.mock.calls[0][0]).toBe('/api/markets?category=games&sort=hot');
   });
 
-  it('requests a page of private chat markets without changing the public endpoint', async () => {
-    const fetch = mockFetch(200, { items: [], next_page: null });
-    await api.markets({ scope: 'chats', sort: 'new', page: 2 });
-    expect(fetch.mock.calls[0][0]).toBe('/api/markets?scope=chats&sort=new&page=2');
-    await api.markets();
-    expect(fetch.mock.calls[1][0]).toBe('/api/markets');
-  });
-
   it('throws ApiError with status and server message', async () => {
     mockFetch(400, { error: 'Недостаточно монет' });
     const err = await api.quote(1, 'yes', '10.00').catch((e: unknown) => e);

@@ -287,7 +287,6 @@ export interface NoticesResponse {
 }
 
 export type MarketSort = 'recommended' | 'hot' | 'new' | 'soon';
-export type MarketScope = 'public' | 'chats';
 export type HistoryPeriod = 'd' | 'w' | 'm' | 'all';
 
 export interface MineResponse {
@@ -732,7 +731,7 @@ export const api = {
 
   categories: () => request<Category[]>('GET', '/categories'),
 
-  markets: (params: { scope?: MarketScope; category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
+  markets: (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
     request<{ items: MarketCard[]; next_page: number | null }>('GET', withQuery('/markets', params)),
 
   market: (id: number) => request<MarketDetail>('GET', `/markets/${id}`),

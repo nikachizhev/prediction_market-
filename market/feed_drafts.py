@@ -33,7 +33,6 @@ from .ai_resolution import _citations, _safe_url
 from .events import FEED_DRAFT_CREATED, FEED_DRAFT_OFFERED, FEED_DRAFT_SKIPPED, log_event
 from .models import CATEGORIES, Event, MarketDraft, ModerationContact, Question, Trader
 from .services import MarketError
-from . import auto_market_topics
 from .similar import THRESHOLD, similarity, stems
 
 log = logging.getLogger(__name__)
@@ -117,17 +116,12 @@ def live_drafts(now: datetime):
 
 def system_prompt(now: datetime) -> str:
     today = timezone.localtime(now, MSK).date()
-    base = PROMPT % {
+    return PROMPT % {
         "today": f"{today.isoformat()}, {WEEKDAYS[today.weekday()]}",
         "days": settings.FEED_DRAFTS_HORIZON_DAYS,
         "count": settings.FEED_DRAFTS_PER_DAY,
-        "categories": ", ".join(f'"{slug}" ({label})' for slug, label in CATEGORIES
-                                if auto_market_topics.topic() == "general" or slug == "games"),
+        "categories": ", ".join(f'"{slug}" ({label})' for slug, label in CATEGORIES),
     }
-    return base + "\n" + auto_market_topics.prompt_instruction() + (
-        "\nИщи актуальное расписание и сетки официальных турниров, например на HLTV или у организаторов IEM, BLAST, PGL и ESL."
-        if auto_market_topics.topic() != "general" else ""
-    )
 
 
 def request_body(now: datetime) -> dict:
@@ -229,8 +223,6 @@ def check_item(item, cited: set[str], now: datetime) -> tuple[dict | None, str]:
         return None, "source"
     if forbidden_topic(f"{title}\n{rules}"):
         return None, "forbidden"
-    if not auto_market_topics.allows_market(title, rules, category):
-        return None, "off_topic"
     return {"title": title, "criteria": rules, "category": category, "closes_at": closes_at.astimezone(MSK),
             "resolves_at": resolves_at.astimezone(MSK), "source_url": url, "ai_source": source_name(url)}, ""
 
@@ -367,8 +359,6 @@ def deliver(limit: int = 10, now: datetime | None = None) -> int:
     ids = sorted(moderation.admin_ids())
     sent = 0
     for draft in live_drafts(now).order_by("pk"):
-        if not auto_market_topics.allows_market(draft.title, draft.criteria, draft.category):
-            continue
         for admin_id in ids:
             if sent >= limit:
                 return sent
@@ -452,8 +442,6 @@ def _press(telegram_id: int, callback: dict) -> None:
         return
     if match[1] == "skip":
         _skip(draft, telegram_id, callback)
-    elif not auto_market_topics.allows_market(draft.title, draft.criteria, draft.category):
-        _answer(callback, "Черновик не относится к текущей теме автоматических рынков.", alert=True)
     else:
         _create(draft, telegram_id, callback)
 

@@ -9,14 +9,14 @@ describe('feed history filters', () => {
     params = updateFeedFilter(params, 'q', 'Новый релиз');
     const previousUrl = `/app/?${params}`;
     expect(readFeedFilters(new URL(previousUrl, 'https://example.test').searchParams)).toEqual({
-      scope: 'public', sort: 'new', category: 'tech', query: 'Новый релиз',
+      sort: 'new', category: 'tech', query: 'Новый релиз',
     });
   });
 
   it('changing one filter preserves the others and does not mutate history parameters', () => {
     const original = new URLSearchParams('sort=hot&category=games&q=финал');
     const next = updateFeedFilter(original, 'category', '');
-    expect(readFeedFilters(next)).toEqual({ scope: 'public', sort: 'hot', category: '', query: 'финал' });
+    expect(readFeedFilters(next)).toEqual({ sort: 'hot', category: '', query: 'финал' });
     expect(original.get('category')).toBe('games');
   });
 
@@ -28,17 +28,4 @@ describe('feed history filters', () => {
     }
     expect(updateFeedFilter(new URLSearchParams('sort=new'), 'sort', 'recommended').has('sort')).toBe(false);
   });
-  it('restores the private section with newest-first sorting after opening a market', () => {
-    const original = new URLSearchParams('sort=hot&category=tech&q=релиз');
-    const privateParams = updateFeedFilter(original, 'scope', 'chats');
-    expect(readFeedFilters(privateParams)).toEqual({
-      scope: 'chats', sort: 'new', category: '', query: 'релиз',
-    });
-    expect(readFeedFilters(updateFeedFilter(privateParams, 'q', 'матч')).scope).toBe('chats');
-    expect(readFeedFilters(updateFeedFilter(privateParams, 'category', ''))).toEqual({
-      scope: 'public', sort: 'hot', category: '', query: 'релиз',
-    });
-    expect(readFeedFilters(original).scope).toBe('public');
-  });
-
 });

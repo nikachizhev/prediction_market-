@@ -79,24 +79,6 @@ def tick(now=None) -> dict:
             "moves": 0, "closing": 0, "sent": 0, "skipped": 0, "failed": 0, "postponed": 0}
     bot = _bot()
 
-    # Platform-owned news markets have no creator to notify. Close them on time;
-    # a moderator determines the outcome using the ordinary admin result action.
-    for q in Question.objects.filter(source_type__in=[Question.Source.NEWS, Question.Source.CHAT_AUTO],
-                                     status=Question.Status.OPEN, deadline__lte=now):
-        services.close_betting(q)
-        done["closed"] += 1
-
-    # Auto chat markets have no human creator. An administrator can resolve them;
-    # if no outcome is supplied by the existing timeout, return net investments.
-    for q in Question.objects.filter(source_type=Question.Source.CHAT_AUTO,
-                                     status=Question.Status.CLOSED, resolution_state="",
-                                     resolves_at__lte=now - timedelta(hours=settings.RESOLUTION_TIMEOUT_HOURS)):
-        try:
-            services.cancel_unresolved(q)
-            done["cancelled"] += 1
-        except services.MarketError:
-            continue
-
     for q in user_markets().filter(status=Question.Status.OPEN, deadline__lte=now):
         services.close_betting(q)
         done["closed"] += 1
