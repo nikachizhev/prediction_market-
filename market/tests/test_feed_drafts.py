@@ -573,3 +573,10 @@ def test_no_key_means_no_youtube_request(settings):
     with patch("market.feed_drafts.requests.get") as get:
         run(message([item(0)]))
     assert not get.called
+
+
+def test_the_model_is_told_about_live_drafts_too():
+    run(message([item(0)]))
+    _, post = run(message([item(1)]), now=NOW + timedelta(days=1))
+    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
+    assert TITLES[0][0] in data["open_markets"]

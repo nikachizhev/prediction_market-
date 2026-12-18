@@ -221,7 +221,9 @@ def fetch_youtube() -> list[dict]:
 def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None) -> dict:
     """Only the date, the categories, the rules, public trends and the titles of open feed markets:
     no names, IDs or balances."""
-    titles = list(open_feed(now).values_list("title", flat=True)[:PROMPT_TITLES])
+    # Live drafts too: the model doesn't see them otherwise and proposes them again, only to be dropped as similar.
+    titles = list(live_drafts(now).values_list("title", flat=True))
+    titles += list(open_feed(now).values_list("title", flat=True)[:PROMPT_TITLES])
     data = {"open_markets": titles, "trends": trends or [], "youtube": youtube or []}
     return {
         "model": settings.AI_RESOLVE_MODEL,
