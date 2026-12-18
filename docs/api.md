@@ -126,7 +126,7 @@ interface ReferralSummary {
   rewarded: number;           // за скольких получена награда
   earned: Money;              // сколько монет получено за друзей
   reward: Money;              // "300.00" — по столько обоим
-  predictions_needed: number; // 5 — прогнозов в разных рынках
+  predictions_needed: number; // REFERRAL_PREDICTIONS: 2 с 18.12.2026 (конкурс), по спеке 5 — прогнозов в разных рынках
 }
 
 interface CategoryStat { slug: string; label: string; predictions: number; correct: number; accuracy: number | null; profit: Money }

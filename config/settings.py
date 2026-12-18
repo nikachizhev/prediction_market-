@@ -115,7 +115,10 @@ MARKET_MIN_HOURS = 1
 MARKET_MAX_DAYS = 365
 COMPLAINTS_TO_HIDE = 3
 REFERRAL_REWARD = 300           # to both the friend and the inviter...
-REFERRAL_PREDICTIONS = 5        # ...once the friend has bought in this many different markets
+# ...once the friend has bought in this many different markets. Spec E5 says 5; 2 since 18.12.2026 for the
+# contest (spec E5, «Конкурс 18–20.12.2026») — with a thin feed hardly anyone reached 5. Bonuses never count
+# as rating profit and the monthly cap stays, so farming gains nothing on the boards.
+REFERRAL_PREDICTIONS = 2
 REFERRAL_MONTHLY_CAP = 10       # rewards per inviter per calendar month (Moscow)
 NOTIFY_DAILY_CAP = 5            # bot notifications per user per Moscow day (spec E6.3)
 NOTIFY_QUIET_HOURS = (23, 9)    # Moscow time: queued notifications wait until the end
