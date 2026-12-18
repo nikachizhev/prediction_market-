@@ -587,6 +587,13 @@ def test_the_prompt_asks_for_variety():
     assert "не больше двух за раз" in system and "сплетни" in system and "youtube" in system
 
 
+def test_the_prompt_asks_for_memes_and_caps_sport():
+    system = fd.system_prompt(NOW)
+    assert "не меньше половины вопросов — смешные и мемные" in system
+    assert "Про спорт (матчи, бои, турниры) — не больше двух вопросов за раз" in system
+    assert "хотя бы у половины итог — в ближайшие 3 дня" in system
+
+
 def test_one_template_about_different_things_is_not_a_duplicate():
     views_a = item(4, question="Наберёт ли клип Stray Kids «Irreplaceable» 20 млн просмотров к вечеру воскресенья?")
     views_b = item(5, question="Наберёт ли ролик Глента про Роблокс 3 млн просмотров к вечеру воскресенья?")
