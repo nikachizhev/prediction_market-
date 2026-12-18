@@ -195,6 +195,30 @@ BROADCAST_RATE = 20
 # profit winners itself on Monday.
 CONTEST_ENDS_AT = os.environ.get("CONTEST_ENDS_AT", "2026-12-20T23:59:59+03:00")
 
+# Giveaway (decided 18.12.2026, an exception to spec E5 «no prizes of value»): iPhone 16 and GTA 6 drawn by lot
+# among active players. Tickets come for activity, never for how forecasts turned out (market/giveaway.py).
+GIVEAWAY_STARTS_AT = os.environ.get("GIVEAWAY_STARTS_AT", "2026-12-18T00:00:00+03:00")
+GIVEAWAY_ENDS_AT = os.environ.get("GIVEAWAY_ENDS_AT", "2026-12-30T23:59:59+03:00")  # empty — no giveaway
+GIVEAWAY_DRAW_AT = os.environ.get("GIVEAWAY_DRAW_AT", "2026-12-31T18:00:00+03:00")
+GIVEAWAY_PRIZES = ("iPhone 16", "GTA 6")  # drawn in this order, one prize per person
+GIVEAWAY_PRIZES_NOTE = os.environ.get("GIVEAWAY_PRIZES_NOTE", "GTA 6 — на диске для PlayStation 5.")
+GIVEAWAY_ORGANIZER = os.environ.get("GIVEAWAY_ORGANIZER", "команда проекта «Рынок прогнозов»")
+GIVEAWAY_MIN_STAKE = 10         # a forecast: one purchase of at least this many coins...
+GIVEAWAY_MIN_FORECASTS = 5      # ...to take part: this many forecasts
+GIVEAWAY_MIN_MARKETS = 3        # ...in this many public-feed markets of other authors
+GIVEAWAY_FRIEND_TICKETS = 2     # per invited friend who joined during the giveaway and takes part
+GIVEAWAY_FRIENDS_CAP = 10
+GIVEAWAY_MARKET_TICKETS = 2     # per own public-feed market with this many participants who take part
+GIVEAWAY_MARKET_PARTICIPANTS = 5
+GIVEAWAY_MARKETS_CAP = 3
+GIVEAWAY_DAY_TICKETS = 1        # per Moscow day with a forecast
+GIVEAWAY_DAYS_CAP = 7
+# The team's Telegram IDs (they never get tickets) and traders disqualified after review (trader ids), comma-separated.
+GIVEAWAY_EXCLUDED_TELEGRAM_IDS = frozenset(
+    int(x) for x in os.environ.get("GIVEAWAY_EXCLUDED_TELEGRAM_IDS", "").replace(" ", "").split(",") if x)
+GIVEAWAY_DISQUALIFIED = frozenset(
+    int(x) for x in os.environ.get("GIVEAWAY_DISQUALIFIED", "").replace(" ", "").split(",") if x)
+
 # AI rules helper (spec E9.1): any OpenAI-compatible chat completions API, OpenRouter by default.
 # Without a key the helper is off and the creation wizard works as before.
 LLM_API_KEY = os.environ.get("LLM_API_KEY", "")

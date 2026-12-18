@@ -75,7 +75,13 @@ def me(trader: Trader) -> dict:
         "frame": honor_frame(trader),
         "badges": list(trader.badges.order_by("awarded_at", "id").values_list("kind", flat=True)),
         "contest": contest(),
+        "giveaway": giveaway_announcement(),
     }
+
+
+def giveaway_announcement() -> dict | None:
+    from .giveaway_views import announcement
+    return announcement()
 
 
 def contest(now=None) -> dict | None:

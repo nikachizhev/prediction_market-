@@ -25,6 +25,7 @@ import {
   RatingScreen,
   ChatScreen,
   TraderScreen,
+  GiveawayScreen,
 } from './screens/screens';
 
 const TAB_PATHS = new Set(['/', '/mine', '/create', '/rating', '/profile']);
@@ -153,6 +154,7 @@ export const router = createBrowserRouter(
         { path: '/rating', element: <RatingScreen /> },
         { path: '/profile', element: <ProfileScreen /> },
         { path: '/trader/:id', element: <TraderScreen /> },
+        { path: '/giveaway', element: <GiveawayScreen /> },
         { path: '/market/:id', element: <MarketScreen /> },
         { path: '/market/:id/created', element: <CreatedScreen /> },
         { path: '/notifications', element: <NotificationsScreen /> },
