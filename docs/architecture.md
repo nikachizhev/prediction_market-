@@ -51,16 +51,16 @@ sequenceDiagram
         V-->>U: 404 «Рынок не найден»
     end
     V->>S: buy(trader, market, side, amount, request_key)
-    S->>D: BEGIN; SELECT … FOR UPDATE рынок и участника
+    S->>D: BEGIN, SELECT … FOR UPDATE рынок и участника
     alt request_key уже есть в Trade
         S-->>V: прежняя сделка, без второго списания
     else новая покупка
         S->>S: рынок открыт, не создатель, лимиты 20% / 200 / 500
         S->>S: цена LMSR, комиссия 2%, округление цены вверх
-        S->>D: Trade, Position, баланс, LedgerEntry; COMMIT
+        S->>D: Trade, Position, баланс, LedgerEntry, COMMIT
     end
     S-->>U: 200: баланс, позиция, новая цена
-    Note over U: сетевая ошибка → повтор через 0,6 и 1,5 с с тем же request_key;<br/>отказ сервера → баланс и цена откатываются на экране
+    Note over U: сетевая ошибка → повтор через 0,6 и 1,5 с с тем же request_key,<br/>отказ сервера → баланс и цена откатываются на экране
 ```
 
 | Шаг | Код |
@@ -69,7 +69,7 @@ sequenceDiagram
 | Повтор только при сетевой ошибке и с тем же ключом | [trade.ts:186 `withNetworkRetry`](../miniapp/src/trade.ts#L186) |
 | Проверка подписи `initData` | [miniapp_auth.py:50 `verify_init_data`](../market/miniapp_auth.py#L50), обёртка [`api_view`](../market/miniapp_auth.py#L209) |
 | Ошибки сервиса → 400, неизвестный рынок → 404 | [api/views.py:38 `endpoint`](../market/api/views.py#L38) |
-| Видимость рынка | [api/views.py:104 `get_market`](../market/api/views.py#L104), [access.py:6 `visible_questions`](../market/access.py#L6) |
+| Видимость рынка | [api/views.py:106 `get_market`](../market/api/views.py#L106), [access.py:6 `visible_questions`](../market/access.py#L6) |
 | Сделка целиком | [services.py:191 `buy`](../market/services.py#L191): блокировки — строки 195–196, повтор по ключу — 198–209, лимиты — 210–226 |
 | Уникальность ключа в базе | [models.py:476 `Trade.request_key`](../market/models.py#L476) (`unique=True`) |
 | Формулы LMSR | [lmsr.py](../market/lmsr.py), котировка — [services.py:144 `quote`](../market/services.py#L144) |
@@ -92,8 +92,8 @@ sequenceDiagram
     B->>S: propose_resolution → итог «ждёт», окно спора 24 ч
     Note over C,S: спор: open_dispute, залог 20 монет, решает модератор (moderator_decide)
     W->>S: окно закрыто → finalize_resolution
-    S->>D: SELECT … FOR UPDATE рынка; состояние должно быть «ждёт»
-    S->>D: выплаты, комиссия создателю, LedgerEntry; рынок «разрешён»
+    S->>D: SELECT … FOR UPDATE рынка, состояние должно быть «ждёт»
+    S->>D: выплаты, комиссия создателю, LedgerEntry, рынок «разрешён»
     S->>D: сообщения участникам в очередь (после COMMIT)
     W->>W: следующий проход: та же проверка → MarketError, второй выплаты нет
 ```
