@@ -122,7 +122,8 @@ def main() -> int:
             failures.append(f"баланс изменился на {balance_before - balance_after}, а не на {cost - bonus}")
         if spent_after - spent_before != cost:
             failures.append(f"вложено {spent_after - spent_before}, а одна сделка стоит {cost}")
-        print(f"   списано {cost} один раз" + (f" (и {bonus} бонус за первый прогноз дня)" if bonus else ""))
+        if not failures:
+            print(f"   списано {cost} один раз" + (f", начислено {bonus} — бонус за первый прогноз дня" if bonus else ""))
 
     print("\n3. Новое нажатие — новый request_key: это новая покупка, и её списывают.")
     status, reply = api.call("POST", buy, {"side": "yes", "amount": AMOUNT, "request_key": str(uuid.uuid4())})
