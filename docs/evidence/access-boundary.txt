@@ -1,0 +1,65 @@
+# Access and data boundary, 2026-12-18 21:18 UTC, commit c5c7222
+
+## 1. Tests (pytest -v, SQLite)
+market/tests/test_miniapp_auth.py::test_first_open_creates_account_with_starter_pack_once PASSED
+market/tests/test_miniapp_auth.py::test_referrer_set_only_on_creation_and_not_self PASSED
+market/tests/test_miniapp_auth.py::test_existing_bot_account_is_reused_without_second_pack PASSED
+market/tests/test_miniapp_auth.py::test_api_view_requires_signed_header PASSED
+market/tests/test_api.py::test_feed_filters_and_hides_private PASSED
+market/tests/test_api.py::test_quote_buy_idempotent_and_anonymous_feed PASSED
+market/tests/test_api.py::test_creator_cannot_buy_and_limits_are_400 PASSED
+market/tests/test_chat_api.py::test_stranger_gets_404_like_unknown_code PASSED
+market/tests/test_chat_api.py::test_left_member_gets_404 PASSED
+market/tests/test_chat_api.py::test_chat_market_card_for_member_and_stranger PASSED
+market/tests/test_notify_quiet.py::test_notify_on_someone_elses_private_market_is_404 PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/register/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/login/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/logout/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/password/reset/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/email/pending/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/email/verify/token/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/auth/telegram/link/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/auth/telegram/start/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/me/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/me/telegram/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/profile/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/markets/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/markets/create/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/api/markets/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/q/1/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/q/1/quote] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/q/1/buy/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/q/1/sell/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/leaderboard/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/rating/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/groups/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/friends/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/notifications/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/switch-user/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/abmock/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/sources/github/] PASSED
+market/tests/test_legacy_site_off.py::test_old_routes_are_gone[/sources/sync/] PASSED
+market/tests/test_legacy_site_off.py::test_registration_by_email_creates_nobody PASSED
+market/tests/test_legacy_site_off.py::test_product_routes_still_work PASSED
+market/tests/test_miniapp_auth.py::test_valid_signature_accepted PASSED
+market/tests/test_miniapp_auth.py::test_invalid_signature_rejected[<lambda>0] PASSED
+market/tests/test_miniapp_auth.py::test_invalid_signature_rejected[<lambda>1] PASSED
+market/tests/test_miniapp_auth.py::test_invalid_signature_rejected[<lambda>2] PASSED
+market/tests/test_miniapp_auth.py::test_invalid_signature_rejected[<lambda>3] PASSED
+market/tests/test_miniapp_auth.py::test_invalid_signature_rejected[<lambda>4] PASSED
+market/tests/test_miniapp_auth.py::test_stale_auth_date_rejected PASSED
+market/tests/test_miniapp_auth.py::test_no_bot_token_rejects_everything PASSED
+market/tests/test_miniapp_auth.py::test_non_ascii_hash_is_rejected_not_crashing PASSED
+market/tests/test_legacy_site_off.py::test_root_leads_to_the_bot PASSED
+market/tests/test_legacy_site_off.py::test_flag_follows_debug_unless_set PASSED
+============================== 51 passed in 5.96s ==============================
+
+## 2. Local server (DJANGO_DEBUG=1), forged signature
+$ curl -H "Authorization: tma auth_date=1797600000&user=%7B%22id%22%3A42%7D&hash=0000" http://127.0.0.1:8000/api/me
+{'error': 'Неверная подпись Telegram.'} -> HTTP 401
+
+## 3. Production (DJANGO_DEBUG=0), no signature and the old site
+$ curl https://2-56-179-137.sslip.io/api/me -> HTTP 401
+$ curl https://2-56-179-137.sslip.io/api/markets -> HTTP 401
+$ curl https://2-56-179-137.sslip.io/register/ -> HTTP 404
+$ curl https://2-56-179-137.sslip.io/q/1/ -> HTTP 404
