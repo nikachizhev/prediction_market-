@@ -124,10 +124,15 @@
   width: 100%;
   width: max(100cqw, 100cqh);
   aspect-ratio: 1;
-  background: url(../assets/news-covers.webp) no-repeat;
-  background-size: 300% 300%;
+  overflow: hidden;
 }
-.story-art > .story-event { background-image: url(../assets/news-events.webp); }
+.story-art img {
+  position: absolute;
+  width: 300%;
+  height: 300%;
+  max-width: none;
+  pointer-events: none;
+}
 .story::after {
   content: '';
   background: linear-gradient(180deg, #00000025 0%, transparent 25%, #00000040 52%, #000000b5 95%);

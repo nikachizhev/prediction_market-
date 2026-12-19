@@ -5,7 +5,8 @@ import { BalancePill } from '../components/BalancePill';
 import { useToast } from '../components/Toast';
 import { useTradeSheet } from '../components/TradeSheet';
 import { dayLabel, formatTime } from '../format';
-import { coverFor, newsAge, remaining, resultLabel, selectNews, sorts, topics, views, type NewsSort } from '../news';
+import { newsAge, remaining, resultLabel, selectNews, sorts, topics, views, type NewsSort } from '../news';
+import { chooseCovers, type Cover } from '../newsCovers';
 import { useImpression } from '../useImpression';
 import './news.css';
 
@@ -13,21 +14,35 @@ function onImpression(market: number) {
   void api.event('feed_impression', { market, sort: 'news' }).catch(() => {});
 }
 
-function Poster({ item, now, pending, onTrade, onHide }: {
+function Poster({ item, cover, lead, now, pending, onTrade, onHide }: {
   item: NewsItem;
+  cover: Cover;
+  lead: boolean;
   now: number;
   pending: boolean;
   onTrade: (side: Side) => void;
   onHide: () => void;
 }) {
   const article = useImpression(item.id, onImpression);
-  const tile = coverFor(item);
-  const position = (tile % 3) * 50 + '% ' + Math.floor((tile % 9) / 3) * 50 + '%';
+  // Native lazy loading may fetch several screens of 3×3 sheets at once.
+  const [loadArt, setLoadArt] = useState(lead || typeof IntersectionObserver === 'undefined');
+  useEffect(() => {
+    if (loadArt || !article.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setLoadArt(true);
+    }, { root: article.current.closest('main'), rootMargin: '240px 0px' });
+    observer.observe(article.current);
+    return () => observer.disconnect();
+  }, [article, loadArt]);
+
   return (
     <article ref={article} className="story" aria-busy={pending}>
-      <div className="story-art" aria-hidden="true">
-        <div className={tile >= 9 ? 'story-event' : ''} style={{ backgroundPosition: position }} />
-      </div>
+      {loadArt && <div className="story-art" aria-hidden="true">
+        <div>
+          <img alt="" src={cover.src} decoding="async"
+               style={{ left: -100 * cover.x + '%', top: -100 * cover.y + '%' }} />
+        </div>
+      </div>}
       <div className="story-bar">
         <a className="story-source" href={item.url} rel="noreferrer" target="_blank"
            aria-label={'Открыть источник ' + item.publisher} title={item.headline || item.publisher}>
@@ -187,6 +202,8 @@ function Edition({ view, empty, sort, topic, update }: {
   };
 
   const cards = selectNews(items ?? [], topic, sort, view, now);
+  const visible = cards.slice(0, limit);
+  const covers = view === 'active' ? chooseCovers(visible) : [];
   const options = Object.entries(topics).filter(([key]) => items?.some(i => i.category === key) || key === topic);
   return (
     <>
@@ -225,8 +242,8 @@ function Edition({ view, empty, sort, topic, update }: {
           : <Link to="/">К рынкам</Link>}
       </div>}
       <div className={view === 'active' ? 'news-grid' : 'news-list'}>
-        {cards.slice(0, limit).map(item => view === 'active'
-          ? <Poster item={item} key={item.id} now={now} pending={pendingId === item.id}
+        {visible.map((item, index) => view === 'active'
+          ? <Poster item={item} key={item.id} cover={covers[index]} lead={index === 0} now={now} pending={pendingId === item.id}
                     onTrade={side => void open(item, side)} onHide={() => void hide(item.id, true)} />
           : <Result key={item.id} item={item} now={now} />)}
       </div>

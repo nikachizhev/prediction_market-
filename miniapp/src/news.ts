@@ -52,33 +52,3 @@ export function resultLabel(item: NewsItem, now: number): string {
   if (item.status !== 'open' || Date.parse(item.closes_at) <= now) return 'Ждём итог';
   return 'До закрытия ' + remaining(item.closes_at, now);
 }
-
-// Row-major positions in two local 3×3 atlases. No third-party pixels on feed impressions.
-const covers = {
-  concert: 0, football: 1, gaming: 2, cinema: 3, space: 4, tech: 5, music: 6, campus: 7, winter: 8,
-  hockey: 9, tennis: 10, trophy: 11, esports: 12, robot: 13, social: 14, tv: 15, basketball: 16, city: 17,
-};
-
-export function coverFor({ title, category, headline }: Pick<NewsItem, 'title' | 'category' | 'headline'>): number {
-  const text = (title + ' ' + headline).toLowerCase();
-  if (/киберспорт|counter.strike|dota|valorant|cs ?2|esports/.test(text)) return covers.esports;
-  if (category === 'sport') {
-    if (/хокке|нхл|кхл|шайб|овечкин/.test(text)) return covers.hockey;
-    if (/теннис|ракетк|уимблдон|челленджер|atp|wta/.test(text)) return covers.tennis;
-    if (/баскетбол|нба|nba/.test(text)) return covers.basketball;
-    if (/футбол|гол[аыу]? |пенальти|ла лиг|лига чемпионов|апл|рпл|мяч/.test(text)) return covers.football;
-    return covers.trophy;
-  }
-  if (category === 'games') return covers.gaming;
-  if (category === 'study') return covers.campus;
-  if (/кино|фильм|прокат|трейлер|сериал|режисс[её]р|оскар|эпизод|кассов/.test(text)) return covers.cinema;
-  if (/сне[гж]|мороз|метел/.test(text)) return covers.winter;
-  if (/погод|дожд|потепле|температур/.test(text)) return covers.city;
-  if (/ракет[аыу]|спутник|космо|орбит|spacex|nasa|starship/.test(text)) return covers.space;
-  if (/робот|нейросет|chatgpt|openai|claude|искусственн.*интеллект/.test(text)) return covers.robot;
-  if (category === 'tech') return covers.tech;
-  if (/концерт|фестивал|стадион/.test(text)) return covers.concert;
-  if (/чарт|альбом|трек|сингл|пластинк|музык/.test(text)) return covers.music;
-  if (/шоу|телевиден|эфир|ведущ/.test(text)) return covers.tv;
-  return covers.social;
-}

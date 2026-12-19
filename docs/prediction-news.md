@@ -2,7 +2,7 @@
 
 Новость даёт повод задать вопрос о ближайшем событии. Теннисистка вышла в финал — «Выиграет ли она турнир?». Пользователь открывает источник, выбирает сторону и подтверждает сумму. После матча видит свой прогноз и итог.
 
-[Мобильный экран](mockups/news/mobile.webp) · [На компьютере](mockups/news/desktop.webp) · [Итоги](mockups/news/results.webp) · [Обложки](news-covers.md)
+[Мобильный экран](mockups/news/mobile.webp) · [На компьютере](mockups/news/desktop.webp) · [Итоги](mockups/news/results.webp) · [90 обложек](mockups/news/covers.html) · [Как выбираем обложки](news-covers.md)
 
 ## Демо без Telegram
 

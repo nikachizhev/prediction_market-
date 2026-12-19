@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { NewsItem } from './api';
-import { coverFor, newsAge, remaining, resultLabel, selectNews } from './news';
+import { newsAge, remaining, resultLabel, selectNews } from './news';
+import { chooseCovers, coverSets, coverTopic } from './newsCovers';
 
 const now = Date.parse('2026-12-19T13:00:00Z');
 const at = (minutes: number) => new Date(now + minutes * 60000).toISOString();
@@ -44,12 +45,67 @@ describe('news feed', () => {
     expect(resultLabel({ ...mine, status: 'resolved' }, now)).toBe('Верный прогноз');
     expect(resultLabel({ ...mine, status: 'resolved', outcome: 'no' }, now)).toBe('Итог — Нет');
   });
+});
 
-  it('uses the story context to pick local art', () => {
-    expect(coverFor(story)).toBe(11);
-    expect(coverFor({ ...story, headline: 'Первая ракетка мира вышла в финал' })).toBe(10);
-    expect(coverFor({ ...story, headline: 'Новый сезон НХЛ' })).toBe(9);
-    expect(coverFor({ ...story, category: 'tech', headline: 'Запуск ракеты' })).toBe(4);
-    expect(coverFor({ ...story, category: 'fun', headline: 'В кино вышел фильм' })).toBe(3);
+describe('news covers', () => {
+  it.each([
+    ['sport', 'Финал чемпионата', 'sport'],
+    ['sport', 'Первая ракетка мира вышла в финал', 'tennis'],
+    ['sport', 'Новый сезон НХЛ', 'hockey'],
+    ['sport', 'Финал Лиги чемпионов', 'football'],
+    ['sport', 'Короткая программа на льду', 'figureskating'],
+    ['sport', 'Лучший прокат фигуристки на турнире', 'figureskating'],
+    ['sport', 'Матч НБА', 'basketball'],
+    ['games', 'Квалификация Counter-Strike 2', 'esports'],
+    ['games', 'Трейлер новой игры', 'games'],
+    ['games', 'Nintendo проведёт эфир о фильме по игре', 'cinema'],
+    ['games', 'Представлены первые кадры сериала по игре', 'series'],
+    ['games', 'AMD Radeon RX научили запускать DLSS', 'graphics'],
+    ['tech', 'Запуск ракеты', 'space'],
+    ['tech', 'Спутник на орбите', 'orbit'],
+    ['tech', 'Ожидания от ИИ в России', 'ai'],
+    ['tech', 'Рост продаж в России', 'tech'],
+    ['tech', 'Смартфон с новой камерой', 'phones'],
+    ['fun', 'В кино вышел фильм', 'cinema'],
+    ['fun', 'Концерт возглавил чарт', 'concert'],
+    ['fun', 'Новый альбом', 'music'],
+    ['fun', 'Сколько выпадет снега?', 'winter'],
+    ['study', 'Стартует чемпионат по программированию', 'study'],
+  ])('matches %s / %s', (category, headline, expected) => {
+    expect(coverTopic({ ...story, category, headline })).toBe(expected);
+  });
+
+  it('uses the source section for ambiguous headlines', () => {
+    const url = 'https://www.championat.com/hockey/news-123.html';
+    expect(coverTopic({ ...story, url, publisher: 'championat.com', headline: 'Решающий гол' })).toBe('hockey');
+    expect(coverTopic({ ...story, url: 'https://www.championat.com/cybersport/news-123.html',
+      publisher: 'championat.com', headline: 'Фильм собрал миллионы за день' })).toBe('cinema');
+    expect(coverTopic({ ...story, category: 'fun', publisher: 'film.ru' })).toBe('cinema');
+  });
+
+  it('uses all four tennis covers even for colliding IDs, then cycles', () => {
+    const stories = [1, 5, 9, 13, 17].map(id => ({ ...story, id, headline: 'Финал челленджера' }));
+    const covers = chooseCovers(stories);
+    expect(new Set(covers.slice(0, 4))).toEqual(new Set(coverSets.tennis));
+    expect(covers[4]).toEqual(covers[0]);
+    expect(chooseCovers(stories.slice(0, 3))).toEqual(covers.slice(0, 3));
+  });
+
+  it('avoids adjacent copies when a sport has just one illustration', () => {
+    const covers = chooseCovers([1, 2, 3].map(id => ({ ...story, id, title: 'Победит ли боксёр?' })));
+    expect(covers[0]).toEqual(coverSets.boxing[0]);
+    expect(coverSets.sport).toContain(covers[1]);
+    expect(covers[2]).toEqual(covers[0]);
+  });
+
+  it('uses all nine tiles of every local sheet', () => {
+    const tiles = Object.values(coverSets).flat();
+    const sheets = new Set(tiles.map(tile => tile.src));
+    expect(sheets.size).toBe(10);
+    for (const src of sheets) {
+      expect(src).toMatch(/news-\w+\.webp$/);
+      const positions = tiles.filter(tile => tile.src === src).map(tile => tile.y * 3 + tile.x);
+      expect(new Set(positions)).toEqual(new Set([0, 1, 2, 3, 4, 5, 6, 7, 8]));
+    }
   });
 });
