@@ -2,7 +2,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from market import feed_drafts
-from sources import news, news_drafts
+from sources import news, news_drafts, news_interest
 
 
 class Command(BaseCommand):
@@ -10,18 +10,26 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--preview", action="store_true")
+        parser.add_argument("--with-history", action="store_true",
+                            help="Use recent drafts and public feed statistics in the read-only preview.")
         parser.add_argument("--count", type=int, default=2, choices=range(1, 6))
 
-    def handle(self, *args, preview, count, **options):
+    def handle(self, *args, preview, count, with_history, **options):
+        if with_history and not preview:
+            raise CommandError("--with-history применяется только вместе с --preview.")
         if not preview and not feed_drafts.enabled():
             raise CommandError("Нужны FEED_DRAFTS_ENABLED=1 и ключ AI_RESOLVE_API_KEY или LLM_API_KEY.")
         stories = news.collect(timezone.now())
         if preview:
-            selected = news.shortlist(stories)
+            now = timezone.now()
+            selected = (news_drafts.candidates(stories, now) if with_history else news.shortlist(stories, now=now))
             self.stdout.write(f"За сутки прошло фильтры {len(stories)}, в подборке {len(selected)}.")
+            if not with_history:
+                self.stdout.write("Без истории. Оценка аудитории 8/15. Для полной оценки добавьте --with-history.")
             for story in selected:
                 stamp = story.published.astimezone(feed_drafts.MSK).strftime("%d.%m %H:%M")
-                self.stdout.write(f"{stamp} МСК  {story.publisher}  {story.title}\n  {story.url}")
+                self.stdout.write(f"{story.interest['total']}/100  {stamp} МСК  {story.publisher}  {story.title}\n"
+                                  f"  {news_interest.describe(story.interest)}\n  {story.url}")
             return
         try:
             stats = news_drafts.generate(stories, count)

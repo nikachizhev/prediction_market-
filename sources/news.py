@@ -4,8 +4,8 @@ from __future__ import annotations
 import logging
 import re
 import xml.etree.ElementTree as ET
-from collections import Counter
-from dataclasses import dataclass, replace
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -20,6 +20,7 @@ from django.utils.html import strip_tags
 
 from market.feed_drafts import forbidden_topic
 from market.similar import stems
+from . import news_interest
 
 log = logging.getLogger(__name__)
 MAX_AGE = timedelta(hours=24)
@@ -30,9 +31,6 @@ _https = URLValidator(schemes=["https"])
 _PROMO = re.compile(r"\b(?:реклама|промокод\w*|партн[её]рский материал|вебинар\w*|букмекер\w*|казино)\b", re.I)
 _ROUNDUP = re.compile(
     r"^(?:сегодня родил(?:[иа]сь|ся)|в этот день|дайджест|гороскоп|главные новости|итоги дня|куда сходить)\b", re.I)
-_UPCOMING = re.compile(
-    r"\b(?:сегодня|завтра|сыгра\w*|состоится|стартует|премьер\w*|откро\w*|финал\w*|"
-    r"выйдет|покаж\w*|анонс\w*|объявят|голосован\w*|рекорд\w*|чарт\w*|сборы|турнир\w*)\b", re.I)
 
 
 @dataclass(frozen=True)
@@ -42,6 +40,7 @@ class Story:
     url: str
     published: datetime
     publishers: int = 1
+    interest: dict[str, int] = field(default_factory=dict, compare=False)
 
     @property
     def publisher(self) -> str:
@@ -159,34 +158,42 @@ def subject(title: str) -> frozenset[str]:
     return stems(title) - _BOILERPLATE
 
 
-def shortlist(stories: list[Story], *, previous: list[tuple[str, str]] | None = None) -> list[Story]:
-    """Prefer recent, developing stories that several publishers cover. Send one headline per cluster."""
+def shortlist(stories: list[Story], *, now: datetime | None = None, previous: list[tuple[str, str]] | None = None,
+              history: list[news_interest.AudienceSample] | None = None) -> list[Story]:
+    """Score each distinct story, then apply publisher and edition limits."""
+    now = now or timezone.now()
     seen_urls = {url for url, _ in previous or []}
     taken = [subject(title) for _, title in previous or []]
-    clusters: list[tuple[frozenset[str], Story, set[str]]] = []
-    for story in sorted(stories, key=lambda s: s.published, reverse=True):
+    clusters: list[tuple[frozenset[str], Story, dict[str, datetime]]] = []
+    by_site = defaultdict(set)
+    for story in sorted(stories, key=lambda s: (s.published, s.url), reverse=True):
+        if not now - MAX_AGE < story.published <= now:
+            continue
         if story.url in seen_urls:
             continue
         seen_urls.add(story.url)
         words = subject(story.title)
         if not words or any(same_story(words, prior) for prior in taken):
             continue
+        by_site[story.publisher].update(news_interest.names(story.title) & words)
         for topic, _, sites in clusters:
             if same_story(words, topic):
-                sites.add(story.publisher)
+                sites.setdefault(story.publisher, story.published)
                 break
         else:
-            clusters.append((words, story, {story.publisher}))
+            clusters.append((words, story, {story.publisher: story.published}))
+
+    mentions = Counter(name for names in by_site.values() for name in names)
+    ranked = []
+    for topic, story, sites in clusters:
+        interest = news_interest.score(story, now, sites=sites, topic=topic, mentions=mentions,
+                                       previous=taken, history=history or [])
+        ranked.append(replace(story, publishers=len(sites), interest=interest))
+    ranked.sort(key=lambda story: (story.interest["total"], story.published, story.url), reverse=True)
+
     counts = Counter()
     result = []
-
-    def priority(story):
-        boost = 6 if _UPCOMING.search(story.title + " " + story.summary) else 0
-        boost += min(8, 4 * (story.publishers - 1))
-        return story.published + timedelta(hours=boost), story.published, story.url
-
-    unique = (replace(story, publishers=len(sites)) for _, story, sites in clusters)
-    for story in sorted(unique, key=priority, reverse=True):
+    for story in ranked:
         if counts[story.publisher] >= PER_SITE:
             continue
         counts[story.publisher] += 1

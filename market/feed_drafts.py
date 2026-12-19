@@ -527,8 +527,13 @@ def _moment_text(value: datetime) -> str:
 
 def preview(draft: MarketDraft) -> str:
     label = dict(CATEGORIES).get(draft.category, draft.category)
+    rating = []
+    if draft.news_interest:
+        from sources.news_interest import describe
+        rating = [f"Интересность {draft.news_interest['total']}/100", describe(draft.news_interest)]
     return "\n".join([
         HEADING, f"«{draft.title}»", "",
+        *rating,
         *([f"Новость от {_moment_text(draft.news_published_at)} МСК", draft.news_headline, draft.news_url, ""]
           if draft.news_url and draft.news_published_at else []),
         "Как определяем результат:", draft.criteria, "",

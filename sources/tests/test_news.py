@@ -71,19 +71,23 @@ def test_reposts_merge_and_each_publisher_has_a_limit():
     titles = ["Новый трейлер фильма", "Обзор консолей Atari", "Спектакль Мариинки", "Сериал про космос",
               "Футбол в клубе", "Архитектура зданий"]
     stories = [news.Story(t, "", ARTICLE + str(i), NOW) for i, t in enumerate(titles)]
-    selected = news.shortlist([STORY, duplicate, duplicate, *stories])
+    selected = news.shortlist([STORY, duplicate, duplicate, *stories], now=NOW)
     assert len(selected) == news.PER_SITE + 1
     assert selected[0].url == duplicate.url and selected[0].publishers == 2
     assert STORY not in selected
-    assert not news.shortlist([duplicate, STORY], previous=[(ARTICLE, TITLE)])
+    assert not news.shortlist([duplicate, STORY], now=NOW, previous=[(ARTICLE, TITLE)])
 
 
 def test_preview_is_read_only_and_needs_no_key(settings):
     settings.FEED_DRAFTS_ENABLED = False
     output = StringIO()
-    with patch.object(news, "collect", return_value=[STORY]), patch.object(fd, "send_request") as ask:
+    with patch.object(news, "collect", return_value=[STORY]), patch.object(fd, "send_request") as ask, \
+            patch("django.utils.timezone.now", return_value=NOW):
         call_command("sync_news", "--preview", stdout=output)
         assert TITLE in output.getvalue() and ARTICLE in output.getvalue()
+        assert "/100" in output.getvalue() and "Аудитория 8/15" in output.getvalue()
+        with pytest.raises(CommandError):
+            call_command("sync_news", "--with-history")
         with pytest.raises(CommandError):
             call_command("sync_news")
         ask.assert_not_called()
@@ -118,8 +122,12 @@ def test_news_is_grounded_and_only_offered_once(model):
     model.assert_called_once()
     request = model.call_args.args[0]
     assert request["tools"][0]["type"] == "openrouter:web_search"
-    assert json.loads(request["messages"][1]["content"])["stories"][0]["title"] == TITLE
+    story = json.loads(request["messages"][1]["content"])["stories"][0]
+    assert story["title"] == TITLE
     draft = MarketDraft.objects.get()
+    assert 0 < draft.news_interest["total"] == story["interest"] <= 100
+    assert f"Интересность {story['interest']}/100" in fd.preview(draft)
+    assert "Интрига 25/25" in fd.preview(draft)
     assert draft.feed and not draft.trader_id and not Question.objects.exists()
     assert draft.news_url == ARTICLE and draft.news_headline == TITLE and draft.source_url == PROOF
     assert draft.expires_at == STORY.published + news.MAX_AGE
@@ -154,11 +162,14 @@ def test_missing_or_malformed_citations_cannot_supply_a_source(model, annotation
 @pytest.mark.django_db
 def test_one_batch_with_a_topic_and_source_cap(model):
     other = news.Story("Выйдет новый трейлер фильма про космос", "", "https://movies.example/a", NOW)
-    # The newer story precedes the game article in the shortlist.
-    assert news.shortlist([other, STORY]) == [other, STORY]
-    model.return_value = reply(proposal(article=2),
-                               proposal(question="Наберёт ли трейлер про космос 50 тысяч просмотров?", category="games"),
-                               proposal(question="Наберёт ли трейлер про космос 50 тысяч просмотров?", category="fun"))
+    # An open vote beats a newer release. Reply order cannot consume the games slot.
+    assert news.shortlist([other, STORY], now=NOW) == [STORY, other]
+    model.return_value = reply(proposal(article=2, question="Наберёт ли трейлер про космос 50 тысяч просмотров?",
+                                        category="games"),
+                               proposal(article=1),
+                               proposal(article=2, question="Наберёт ли трейлер про космос 50 тысяч просмотров?",
+                                        category="fun"))
     assert news_drafts.generate([other, STORY], 2)["offered"] == 2
     assert set(MarketDraft.objects.values_list("category", flat=True)) == {"games", "fun"}
+    assert MarketDraft.objects.get(category="games").news_url == STORY.url
     model.assert_called_once()
