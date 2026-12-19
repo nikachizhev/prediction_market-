@@ -12,7 +12,9 @@ class Command(BaseCommand):
         parser.add_argument("--preview", action="store_true")
         parser.add_argument("--with-history", action="store_true",
                             help="Use recent drafts and public feed statistics in the read-only preview.")
-        parser.add_argument("--count", type=int, default=2, choices=range(1, 6))
+        parser.add_argument("--count", type=int, default=news_drafts.MAX_DRAFTS,
+                            choices=range(1, news_drafts.MAX_DRAFTS + 1),
+                            help="Maximum drafts per run (default: %(default)s).")
 
     def handle(self, *args, preview, count, with_history, **options):
         if with_history and not preview:
@@ -36,4 +38,5 @@ class Command(BaseCommand):
         except feed_drafts.NoAnswer as exc:
             raise CommandError(f"Модель не вернула подборку ({exc}).") from None
         self.stdout.write(f"Новостей {stats['eligible']}, в подборке {stats['shortlist']}, "
-                          f"черновиков {stats['offered']}, отклонено {stats['dropped']}.")
+                          f"от модели {stats['proposed']}, черновиков {stats['offered']}, "
+                          f"отклонено {stats['dropped']}.")

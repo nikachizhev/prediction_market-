@@ -6,9 +6,10 @@ from unittest.mock import MagicMock, patch
 import pytest
 import requests
 from django.core.management import call_command, CommandError
+from django.db import IntegrityError
 
 from market import feed_drafts as fd
-from market.models import MarketDraft, Question
+from market.models import Event, MarketDraft, Question
 from sources import news, news_drafts
 
 NOW = datetime(2026, 12, 19, 9, tzinfo=timezone.utc)
@@ -162,7 +163,7 @@ def test_missing_or_malformed_citations_cannot_supply_a_source(model, annotation
 @pytest.mark.django_db
 def test_one_batch_with_a_topic_and_source_cap(model):
     other = news.Story("Выйдет новый трейлер фильма про космос", "", "https://movies.example/a", NOW)
-    # An open vote beats a newer release. Reply order cannot consume the games slot.
+    # Two proposals for the same story. Prefer more categories when scores tie.
     assert news.shortlist([other, STORY], now=NOW) == [STORY, other]
     model.return_value = reply(proposal(article=2, question="Наберёт ли трейлер про космос 50 тысяч просмотров?",
                                         category="games"),
@@ -173,3 +174,99 @@ def test_one_batch_with_a_topic_and_source_cap(model):
     assert set(MarketDraft.objects.values_list("category", flat=True)) == {"games", "fun"}
     assert MarketDraft.objects.get(category="games").news_url == STORY.url
     model.assert_called_once()
+
+
+def edition(model, *rows):
+    """Newer articles score higher. The model returns the weakest first."""
+    stories, items = [], []
+    for i, (name, site, category) in enumerate(rows):
+        stories.append(news.Story(f"{name} в финале", "", f"https://{site}.example/{i}", NOW - timedelta(hours=2 * i)))
+        items.append(proposal(article=i + 1, question=f"Победит ли {name}?", category=category))
+    assert news.shortlist(stories, now=NOW) == stories
+    model.return_value = reply(*reversed(items))
+    return stories
+
+
+@pytest.mark.django_db
+def test_default_edition_uses_one_request_and_finds_five_compatible_drafts(model):
+    # Taking Atlas consumes alpha and prevents either Portal or Tetris from getting a games slot.
+    stories = edition(model, ("Atlas", "alpha", "games"), ("Portal", "beta", "games"), ("Tetris", "gamma", "games"),
+                      ("Zenit", "alpha", "sport"), ("Aurora", "delta", "fun"), ("Orion", "epsilon", "tech"),
+                      ("Vector", "delta", "sport"), ("Mario", "beta", "games"), ("Mars", "delta", "fun"),
+                      ("Helios", "epsilon", "tech"))
+    with patch.object(news, "collect", return_value=stories):
+        call_command("sync_news")
+    model.assert_called_once()
+    prompt = model.call_args.args[0]["messages"][0]["content"]
+    assert "8–10" in prompt and "4–5" in prompt
+    assert list(MarketDraft.objects.order_by("pk").values_list("news_url", flat=True)) == [s.url for s in stories[1:6]]
+    stats = Event.objects.get(name="news_drafts_request").props
+    assert stats == {"eligible": 10, "shortlist": 10, "proposed": 10, "offered": 5, "dropped": {"repeat": 5}}
+    assert not Question.objects.exists()
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(("args", "expected"), [([], 2), (["--count", "1"], 1)])
+def test_same_category_keeps_two_strongest_and_honours_smaller_runs(model, args, expected):
+    stories = edition(model, ("Atlas", "alpha", "games"), ("Portal", "beta", "games"), ("Tetris", "gamma", "games"))
+    with patch.object(news, "collect", return_value=stories):
+        call_command("sync_news", *args)
+    model.assert_called_once()
+    assert "до 3" in model.call_args.args[0]["messages"][0]["content"]
+    urls = MarketDraft.objects.order_by("pk").values_list("news_url", flat=True)
+    assert list(urls) == [s.url for s in stories[:expected]]
+
+
+@pytest.mark.django_db
+def test_full_edition_stops_at_five_and_keeps_highest_scores(model):
+    stories = edition(model, ("Atlas", "alpha", "games"), ("Portal", "beta", "games"), ("Zenit", "gamma", "sport"),
+                      ("Orion", "delta", "tech"), ("Aurora", "epsilon", "fun"), ("Vector", "zeta", "study"))
+    stats = news_drafts.generate(stories)
+    assert stats["offered"] == 5 and stats["dropped"] == {"limit": 1}
+    assert not MarketDraft.objects.filter(news_url=stories[-1].url).exists()
+
+
+@pytest.mark.parametrize("count", [0, 6])
+def test_invalid_edition_size_never_calls_model(model, count):
+    with pytest.raises(ValueError):
+        news_drafts.generate([STORY], count)
+    model.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_concurrent_url_claim_refills_from_reserves_without_duplicate_offers(model):
+    stories = edition(model, ("Atlas", "alpha", "games"), ("Zenit", "beta", "sport"), ("Aurora", "gamma", "fun"))
+    # Simulate another run inserting the second URL after shortlisting, before saving this edition.
+    MarketDraft.objects.create(news_url=stories[1].url, expires_at=NOW + timedelta(hours=1), code="existing")
+    stats = news_drafts.generate(stories, 2)
+    assert stats["offered"] == 2 and stats["dropped"] == {"duplicate": 1}
+    assert MarketDraft.objects.count() == 3
+    assert Event.objects.filter(name=fd.FEED_DRAFT_OFFERED).count() == 2
+    model.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_unrelated_integrity_errors_are_not_retried_as_duplicates(model):
+    model.return_value = reply(proposal())
+    with patch.object(fd, "offer", side_effect=IntegrityError), pytest.raises(IntegrityError):
+        news_drafts.generate([STORY])
+    model.assert_called_once()
+
+
+@pytest.mark.django_db
+def test_repeated_topic_filtered_across_publishers_and_against_existing_markets(model):
+    other = news.Story("Показали новую версию Half-Life", "", "https://other.example/x", NOW)
+    model.return_value = reply(proposal(), proposal(article=2, category="fun"))
+    stats = news_drafts.generate([STORY, other])
+    assert stats["offered"] == 1 and stats["dropped"] == {"similar": 1}
+    model.return_value = reply(proposal())
+    stats = news_drafts.generate([STORY, other])
+    assert stats["offered"] == 0 and stats["dropped"] == {"similar": 1}
+
+
+@pytest.mark.django_db
+def test_oversized_reply_is_bounded_and_all_items_are_accounted_for(model):
+    model.return_value = reply(*[proposal() for _ in range(12)])
+    stats = news_drafts.generate([STORY])
+    assert stats["proposed"] == 12 and stats["offered"] == 1
+    assert stats["dropped"] == {"limit": 2, "similar": 9}
