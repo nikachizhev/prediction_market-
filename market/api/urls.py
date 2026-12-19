@@ -1,7 +1,7 @@
 from django.urls import path
 
 from . import (assist_views, brag_views, challenge_views, chat_views, create_help_views, draft_views,
-               giveaway_views, views)
+               giveaway_views, news_views, views)
 
 app_name = "api"
 
@@ -10,6 +10,7 @@ urlpatterns = [
     path("session", views.session, name="session"),
     path("me", views.me, name="me"),
     path("categories", views.categories, name="categories"),
+    path("news", news_views.news, name="news"),
     path("markets", views.markets, name="markets"),
     path("markets/similar", create_help_views.similar, name="similar_markets"),
     path("templates", create_help_views.templates, name="templates"),

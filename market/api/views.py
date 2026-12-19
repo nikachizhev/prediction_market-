@@ -718,7 +718,7 @@ def events(request):
         if isinstance(market_id, bool) or not isinstance(market_id, int):
             raise BadRequest("Укажите рынок.")
         question = get_market(request.trader, market_id)
-        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon") else None}
+        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news") else None}
         # Suppress refresh/retry bursts; these events never grant coins or rewards.
         from ..models import Event
         if Event.objects.filter(trader=request.trader, name=name, props=props,

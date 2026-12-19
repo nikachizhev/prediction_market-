@@ -212,6 +212,12 @@ export function FeedScreen() {
     <div className="screen feed">
       <header className="screen-header">
         <BalancePill />
+        <Link className="feed-news" to="/news">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 20h14a2 2 0 0 0 2-2V8h-4M5 20a2 2 0 0 1-2-2V4h14v14a2 2 0 0 0 2 2M7 8h6M7 12h6M7 16h3" />
+          </svg>
+          Новости
+        </Link>
         <NotificationBell />
       </header>
 

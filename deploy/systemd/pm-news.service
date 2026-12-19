@@ -1,0 +1,11 @@
+[Unit]
+Description=Prediction market news drafts
+Requires=pm-db.service
+After=pm-db.service network-online.target
+
+[Service]
+Type=oneshot
+User=pm
+WorkingDirectory=/opt/prediction_market/app
+ExecStart=/opt/prediction_market/venv/bin/python manage.py sync_news
+TimeoutStartSec=6min

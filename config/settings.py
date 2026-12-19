@@ -178,6 +178,12 @@ FORECAST_BONUS_MIN_TRADE = 10
 # offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
 FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
 FEED_DRAFTS_PER_DAY = 8
+# Optional sync_news command. Only operator-configured feeds are fetched, never article pages.
+NEWS_FEEDS = tuple(url.strip() for url in os.environ.get(
+    "NEWS_FEEDS",
+    "https://www.championat.com/rss/news/,https://www.film.ru/rss.xml,https://rss.stopgame.ru/rss_news.xml,"
+    "https://3dnews.ru/news/rss/,https://www.intermedia.ru/rss,https://www.goha.ru/rss/news",
+).split(",") if url.strip())
 # Today's top searches in Russia (Google Trends RSS) go to the model as a starting point; empty — no trends.
 FEED_DRAFTS_TRENDS_URL = os.environ.get("FEED_DRAFTS_TRENDS_URL", "https://trends.google.com/trending/rss?geo=RU")
 # YouTube trending in FEED_DRAFTS_YOUTUBE_REGION (YouTube Data API v3, public data, 1 quota unit a day); no key — none.

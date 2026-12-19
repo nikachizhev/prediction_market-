@@ -171,6 +171,16 @@ export interface MarketCard {
   b?: number;
 }
 
+export type NewsView = 'active' | 'mine' | 'results';
+
+export interface NewsItem extends Pick<MarketCard, 'id' | 'title' | 'category' | 'closes_at' | 'status' | 'outcome' | 'my_side'> {
+  yes_percent: number | null;
+  headline: string;
+  url: string;
+  publisher: string;
+  published_at: string;
+}
+
 // ---- Closed chats (docs/api.md, «Фаза 3b») ----
 
 /** `code` is the random link code, not the Telegram chat id. */
@@ -796,6 +806,7 @@ export const api = {
   brag: (id: number) => request<BragResult>('POST', `/markets/${id}/brag`),
 
   categories: () => request<Category[]>('GET', '/categories'),
+  news: (view: NewsView) => request<{ items: NewsItem[] }>('GET', withQuery('/news', { view })),
 
   markets: (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
     request<{ items: MarketCard[]; next_page: number | null }>('GET', withQuery('/markets', params)),

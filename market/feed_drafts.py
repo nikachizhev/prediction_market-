@@ -265,9 +265,13 @@ def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[
     titles = list(recent_drafts(now).values_list("title", flat=True))
     titles += list(open_feed(now).values_list("title", flat=True)[:PROMPT_TITLES])
     data = {"open_markets": titles, "trends": trends or [], "youtube": youtube or []}
+    return search_payload(system_prompt(now, count), data)
+
+
+def search_payload(prompt: str, data: dict) -> dict:
     return {
         "model": settings.AI_RESOLVE_MODEL,
-        "messages": [{"role": "system", "content": system_prompt(now, count)},
+        "messages": [{"role": "system", "content": prompt},
                      {"role": "user", "content": json.dumps(data, ensure_ascii=False)}],
         "tools": [{"type": "openrouter:web_search",
                    "parameters": {"engine": settings.AI_RESOLVE_ENGINE, "max_results": SEARCH_RESULTS}}],
@@ -279,9 +283,14 @@ def request_body(now: datetime, trends: list[dict] | None = None, youtube: list[
 
 def ask_model(now: datetime, trends: list[dict] | None = None, youtube: list[dict] | None = None,
               count: int | None = None) -> dict:
+    return send_request(request_body(now, trends, youtube, count))
+
+
+def send_request(payload: dict) -> dict:
+    """Shared transport for the daily selection and the separate news edition."""
     try:
         response = requests.post(f"{settings.AI_RESOLVE_URL.rstrip('/')}/chat/completions",
-                                 json=request_body(now, trends, youtube, count), timeout=(5, settings.FEED_DRAFTS_TIMEOUT),
+                                 json=payload, timeout=(5, settings.FEED_DRAFTS_TIMEOUT),
                                  headers={"Authorization": f"Bearer {settings.AI_RESOLVE_API_KEY}"})
         response.raise_for_status()
         message = response.json()["choices"][0]["message"]
@@ -367,11 +376,7 @@ def check_item(item, cited: set[str], now: datetime) -> tuple[dict | None, str]:
             "resolves_at": resolves_at.astimezone(MSK), "source_url": url, "ai_source": source_name(url)}, ""
 
 
-def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = frozenset(), limit: int | None = None
-          ) -> tuple[list[dict], dict[str, int]]:
-    """Proposals that passed, at most `limit` (FEED_DRAFTS_PER_DAY), and how many were dropped by reason.
-    Raises NoAnswer."""
-    limit = limit or settings.FEED_DRAFTS_PER_DAY
+def proposed_items(message: dict) -> list:
     content = message.get("content")
     if not isinstance(content, str):
         raise NoAnswer("content")
@@ -382,14 +387,28 @@ def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = fro
         raise NoAnswer("json") from None
     if not isinstance(data, dict) or set(data) != {"markets"} or not isinstance(data["markets"], list):
         raise NoAnswer("schema")
-    # Besides the search results, a video we gave the model from the YouTube API may be the source.
-    cited = _citations(message) | set(sources)
+    return data["markets"]
+
+
+def taken_topics(now: datetime) -> list[frozenset[str]]:
     taken = [topic(title) for title in open_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
     taken += [topic(title) for title in recent_drafts(now).values_list("title", flat=True)]
     taken += [topic(title) for title in unpublished_feed(now).values_list("title", flat=True)[:COMPARE_TITLES]]
+    return taken
+
+
+def check(message: dict, now: datetime, sources: set[str] | frozenset[str] = frozenset(), limit: int | None = None
+          ) -> tuple[list[dict], dict[str, int]]:
+    """Proposals that passed, at most `limit` (FEED_DRAFTS_PER_DAY), and how many were dropped by reason.
+    Raises NoAnswer."""
+    limit = limit or settings.FEED_DRAFTS_PER_DAY
+    items = proposed_items(message)
+    # Besides the search results, a video we gave the model from the YouTube API may be the source.
+    cited = _citations(message) | set(sources)
+    taken = taken_topics(now)
     passed: list[dict] = []
     dropped: dict[str, int] = {}
-    for item in data["markets"]:
+    for item in items:
         fields, reason = check_item(item, cited, now)
         if fields is not None:
             words = topic(fields["title"])
@@ -459,16 +478,20 @@ def _generate(event: Event, now: datetime, count: int | None = None) -> int:
         return 0
     created = timezone.now()
     for fields in proposals:
-        expires_at = min(created + timedelta(hours=settings.FEED_DRAFTS_HOURS),
-                         fields["closes_at"] - timedelta(hours=settings.MARKET_MIN_HOURS))
-        draft = MarketDraft.objects.create(
-            code=bot_draft.new_code(), feed=True, trader=None, group=None, assisted=True,
-            title=fields["title"], criteria=fields["criteria"], category=fields["category"],
-            closes_at=fields["closes_at"], resolves_at=fields["resolves_at"], ai_source=fields["ai_source"],
-            source_url=fields["source_url"], shown_cost=settings.MARKET_CREATION_COST, expires_at=expires_at)
-        log_event(None, FEED_DRAFT_OFFERED, {"draft": draft.pk, "category": draft.category})
+        offer(fields, created)
     _save(event, result="ok", offered=len(proposals), dropped=dropped, trends=len(trends), youtube=len(youtube))
     return len(proposals)
+
+
+def offer(fields: dict, created: datetime, *, expires_by: datetime | None = None) -> MarketDraft:
+    """Persist only validated fields from check_item and optional publisher metadata."""
+    expires_at = min(created + timedelta(hours=settings.FEED_DRAFTS_HOURS),
+                     fields["closes_at"] - timedelta(hours=settings.MARKET_MIN_HOURS))
+    draft = MarketDraft.objects.create(
+        code=bot_draft.new_code(), feed=True, assisted=True, shown_cost=settings.MARKET_CREATION_COST,
+        expires_at=min(expires_at, expires_by) if expires_by else expires_at, **fields)
+    log_event(None, FEED_DRAFT_OFFERED, {"draft": draft.pk, "category": draft.category})
+    return draft
 
 
 # --- the moderation bot -------------------------------------------------------------------------
@@ -505,7 +528,10 @@ def _moment_text(value: datetime) -> str:
 def preview(draft: MarketDraft) -> str:
     label = dict(CATEGORIES).get(draft.category, draft.category)
     return "\n".join([
-        HEADING, f"«{draft.title}»", "", "Как определяем результат:", draft.criteria, "",
+        HEADING, f"«{draft.title}»", "",
+        *([f"Новость от {_moment_text(draft.news_published_at)} МСК", draft.news_headline, draft.news_url, ""]
+          if draft.news_url and draft.news_published_at else []),
+        "Как определяем результат:", draft.criteria, "",
         f"Приём прогнозов — до {_moment_text(draft.closes_at)} МСК",
         f"Итог — {_moment_text(draft.resolves_at)} МСК",
         f"Категория: {label}",
