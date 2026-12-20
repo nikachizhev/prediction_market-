@@ -130,6 +130,17 @@ sudo -u pm /opt/prediction_market/venv/bin/python manage.py broadcast --name bac
 
 Сколько отправлено, отказалось и вернулось — события `broadcast_queued`, `broadcast_sent`, `broadcast_optout`, `broadcast_open`.
 
+## Кружок в канал
+
+Telegram снимает кружки только с камеры, готовое видео кружком публикует бот (`sendVideoNote`). Бот должен быть админом канала с правом публиковать сообщения. Видео — квадратный MP4 (H.264), до 60 секунд; образец — `docs/promo/channel/circle.mp4` (собирает `docs/promo/channel/make_assets.py`).
+
+```bash
+scp docs/promo/channel/circle.mp4 root@2.56.179.137:/tmp/circle.mp4
+ssh root@2.56.179.137 'chmod 644 /tmp/circle.mp4 && cd /opt/prediction_market/app && sudo -u pm /opt/prediction_market/venv/bin/python manage.py send_video_note --chat @имя_канала --file /tmp/circle.mp4 --duration 8 --dry-run'
+```
+
+Без `--dry-run` — публикация; `--silent` — без уведомления подписчикам.
+
 ## Дашборд в Metabase
 
 Дашборд для команды (спека, E7) — [Metabase](https://www.metabase.com) в Docker. Он читает только схему `analytics`: представления без имён, псевдонимов, username, Telegram ID и фото. Схему создаёт миграция (только в PostgreSQL), роль `metabase_ro` может читать её и больше ничего.
