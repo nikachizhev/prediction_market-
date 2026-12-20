@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import re
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
@@ -90,7 +90,7 @@ def _text(entry, *names) -> str:
 def parse_feed(body: bytes, now: datetime) -> list[Story]:
     if len(body) > MAX_BYTES or b"\0" in body or re.search(br"<!\s*(DOCTYPE|ENTITY)", body, re.I):
         raise ValueError("unsafe_xml")
-    root = ET.fromstring(body)
+    root = ET.fromstring(body, forbid_dtd=True)
     stories = []
     for entry in root.iter():
         if entry.tag.rsplit("}", 1)[-1] not in ("item", "entry"):

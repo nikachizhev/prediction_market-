@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 from datetime import datetime, time, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -201,7 +201,7 @@ def fetch_trends() -> list[dict]:
         body = response.content
         if len(body) > TRENDS_BYTES or b"<!doctype" in body.lower() or b"<!entity" in body.lower():
             raise ValueError("unexpected document")
-        root = ET.fromstring(body)
+        root = ET.fromstring(body, forbid_dtd=True)
     except (requests.RequestException, ET.ParseError, ValueError) as exc:
         log.warning("Feed drafts: no trends (%s)", type(exc).__name__)
         return []
