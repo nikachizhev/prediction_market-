@@ -86,7 +86,7 @@ export function coverTopic({ title, category, headline, url, publisher }: Story)
       ?? 'sport';
   }
 
-  if (/прокат/.test(text)) return 'cinema';
+  if (/прокат|(?:собер[её]т|сборы).*уикенд/.test(text)) return 'cinema';
   if (/спутник|орбит|мкс|starlink/.test(text)) return 'orbit';
   if (/виртуальн.{0,4}реальност|\bvr\b|vision pro/.test(text)) return 'vr';
   if (/видеокарт|geforce|radeon|\bgpu\b/.test(text)) return 'graphics';

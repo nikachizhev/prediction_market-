@@ -1,7 +1,11 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { StaticRouter } from 'react-router-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { NewsItem } from './api';
 import { newsAge, remaining, resultLabel, selectNews } from './news';
 import { chooseCovers, coverSets, coverTopic } from './newsCovers';
+import { NewsCards } from './screens/News';
 
 const now = Date.parse('2026-12-19T13:00:00Z');
 const at = (minutes: number) => new Date(now + minutes * 60000).toISOString();
@@ -48,6 +52,28 @@ describe('news feed', () => {
 });
 
 describe('news covers', () => {
+  it('keeps the cover and links after a prediction and when results arrive', () => {
+    const render = (view: 'active' | 'mine' | 'results', item: NewsItem) =>
+      renderToStaticMarkup(createElement(StaticRouter, { location: '/news' },
+        createElement(NewsCards, { items: [item], view, now, pendingId: null, onTrade() {}, onHide() {} })));
+    const mine: NewsItem = { ...story, my_side: 'yes' };
+    const active = render('active', story);
+    const predicted = render('mine', mine);
+    const results = render('results', { ...mine, status: 'resolved', outcome: 'yes', yes_percent: 67 });
+    const [image] = active.match(/<img [^>]+>/) ?? [];
+    expect(image).toContain(chooseCovers([story])[0].src);
+    for (const html of [predicted, results]) {
+      expect(html).toContain(image);
+      expect(html).toContain('href="/market/1"');
+      expect(html).toContain(story.url);
+      expect(html).toContain('Твой прогноз — Да');
+      expect(html).not.toContain('story-actions');
+    }
+    expect(predicted).not.toContain('news-split');
+    expect(results).toContain('Верный прогноз');
+    expect(results).toContain('За «Да» — 67%');
+  });
+
   it.each([
     ['sport', 'Финал чемпионата', 'sport'],
     ['sport', 'Первая ракетка мира вышла в финал', 'tennis'],
@@ -67,6 +93,7 @@ describe('news covers', () => {
     ['tech', 'Рост продаж в России', 'tech'],
     ['tech', 'Смартфон с новой камерой', 'phones'],
     ['fun', 'В кино вышел фильм', 'cinema'],
+    ['fun', 'Соберёт ли «Зима в Простоквашино» больше, чем «Ёлки 13», за уикенд?', 'cinema'],
     ['fun', 'Концерт возглавил чарт', 'concert'],
     ['fun', 'Новый альбом', 'music'],
     ['fun', 'Сколько выпадет снега?', 'winter'],

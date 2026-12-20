@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type NewsItem, type NewsView, type Side } from '../api';
 import { BalancePill } from '../components/BalancePill';
@@ -14,35 +14,41 @@ function onImpression(market: number) {
   void api.event('feed_impression', { market, sort: 'news' }).catch(() => {});
 }
 
-function Poster({ item, cover, lead, now, pending, onTrade, onHide }: {
-  item: NewsItem;
-  cover: Cover;
-  lead: boolean;
-  now: number;
+type CardProps = { item: NewsItem; cover: Cover; lead: boolean; now: number };
+
+function StoryArt({ cover, lead }: Pick<CardProps, 'cover' | 'lead'>) {
+  const art = useRef<HTMLDivElement>(null);
+  // Native lazy loading may fetch several screens of 3×3 sheets at once.
+  const [nearby, setNearby] = useState(false);
+  const loadArt = lead || nearby || typeof IntersectionObserver === 'undefined';
+  useEffect(() => {
+    if (loadArt || !art.current) return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) setNearby(true);
+    }, { root: art.current.closest('main'), rootMargin: '240px 0px' });
+    observer.observe(art.current);
+    return () => observer.disconnect();
+  }, [loadArt]);
+
+  return (
+    <div ref={art} className="story-art" aria-hidden="true">
+      {loadArt && <div>
+        <img alt="" src={cover.src} decoding="async"
+             style={{ left: -100 * cover.x + '%', top: -100 * cover.y + '%' }} />
+      </div>}
+    </div>
+  );
+}
+
+function Poster({ item, cover, lead, now, pending, onTrade, onHide }: CardProps & {
   pending: boolean;
   onTrade: (side: Side) => void;
   onHide: () => void;
 }) {
   const article = useImpression(item.id, onImpression);
-  // Native lazy loading may fetch several screens of 3×3 sheets at once.
-  const [loadArt, setLoadArt] = useState(lead || typeof IntersectionObserver === 'undefined');
-  useEffect(() => {
-    if (loadArt || !article.current) return;
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) setLoadArt(true);
-    }, { root: article.current.closest('main'), rootMargin: '240px 0px' });
-    observer.observe(article.current);
-    return () => observer.disconnect();
-  }, [article, loadArt]);
-
   return (
     <article ref={article} className="story" aria-busy={pending}>
-      {loadArt && <div className="story-art" aria-hidden="true">
-        <div>
-          <img alt="" src={cover.src} decoding="async"
-               style={{ left: -100 * cover.x + '%', top: -100 * cover.y + '%' }} />
-        </div>
-      </div>}
+      <StoryArt cover={cover} lead={lead} />
       <div className="story-bar">
         <a className="story-source" href={item.url} rel="noreferrer" target="_blank"
            aria-label={'Открыть источник ' + item.publisher} title={item.headline || item.publisher}>
@@ -83,26 +89,56 @@ function Poster({ item, cover, lead, now, pending, onTrade, onHide }: {
   );
 }
 
-function Result({ item, now }: { item: NewsItem; now: number }) {
+function Result({ item, cover, lead, now }: CardProps) {
   const correct = item.status === 'resolved' && item.my_side && item.my_side === item.outcome;
   return (
     <article className="news-result">
-      <div className="news-result-meta">
-        <a href={item.url} target="_blank" rel="noreferrer">{item.publisher} ↗</a>
-        <time dateTime={item.closes_at}>{dayLabel(item.closes_at)}, {formatTime(item.closes_at)}</time>
-      </div>
-      <h2><Link to={'/market/' + item.id}>{item.title}</Link></h2>
-      {item.status === 'resolved' && item.yes_percent !== null && (
-        <div className="news-split">
-          <div aria-hidden="true"><div style={{ width: item.yes_percent + '%' }} /></div>
-          <span>За «Да» — {item.yes_percent}%</span><span>За «Нет» — {100 - item.yes_percent}%</span>
+      <div className="news-result-cover">
+        <StoryArt cover={cover} lead={lead} />
+        <div className="news-result-meta">
+          <a className="story-source" href={item.url} target="_blank" rel="noreferrer"
+             aria-label={'Открыть источник ' + item.publisher}>
+            <span>{item.publisher}</span> ↗
+          </a>
+          <time dateTime={item.closes_at}>{dayLabel(item.closes_at)}, {formatTime(item.closes_at)}</time>
         </div>
-      )}
-      <div className="news-result-bottom">
-        {item.my_side && <span>Твой прогноз — {item.my_side === 'yes' ? 'Да' : 'Нет'}</span>}
-        <strong className={correct ? 'is-correct' : ''}>{resultLabel(item, now)}</strong>
+        <h2><Link to={'/market/' + item.id}>{item.title}</Link></h2>
+      </div>
+      <div className="news-result-details">
+        {item.status === 'resolved' && item.yes_percent !== null && (
+          <div className="news-split">
+            <div aria-hidden="true"><div style={{ width: item.yes_percent + '%' }} /></div>
+            <span>За «Да» — {item.yes_percent}%</span><span>За «Нет» — {100 - item.yes_percent}%</span>
+          </div>
+        )}
+        <div className="news-result-bottom">
+          {item.my_side && <span>Твой прогноз — {item.my_side === 'yes' ? 'Да' : 'Нет'}</span>}
+          <strong className={correct ? 'is-correct' : ''}>{resultLabel(item, now)}</strong>
+        </div>
       </div>
     </article>
+  );
+}
+
+export function NewsCards({ items, view, now, pendingId, onTrade, onHide }: {
+  items: NewsItem[];
+  view: NewsView;
+  now: number;
+  pendingId: number | null;
+  onTrade: (item: NewsItem, side: Side) => void;
+  onHide: (id: number) => void;
+}) {
+  const covers = chooseCovers(items);
+  return (
+    <div className={view === 'active' ? 'news-grid' : 'news-list'}>
+      {items.map((item, index) => {
+        const card = { item, cover: covers[index], lead: index === 0, now };
+        return view === 'active'
+          ? <Poster key={item.id} {...card} pending={pendingId === item.id}
+                    onTrade={side => onTrade(item, side)} onHide={() => onHide(item.id)} />
+          : <Result key={item.id} {...card} />;
+      })}
+    </div>
   );
 }
 
@@ -202,8 +238,6 @@ function Edition({ view, empty, sort, topic, update }: {
   };
 
   const cards = selectNews(items ?? [], topic, sort, view, now);
-  const visible = cards.slice(0, limit);
-  const covers = view === 'active' ? chooseCovers(visible) : [];
   const options = Object.entries(topics).filter(([key]) => items?.some(i => i.category === key) || key === topic);
   return (
     <>
@@ -235,18 +269,17 @@ function Edition({ view, empty, sort, topic, update }: {
         Не удалось обновить новости. <button type="button" onClick={() => setRefresh(n => n + 1)}>Повторить</button>
       </div>}
       {!items && !failed && <div className="news-loading" role="status">Загружаем прогнозы…</div>}
-      {items && !cards.length && <div className="news-empty">
+      {items && !failed && !cards.length && <div className="news-empty">
         <p>{topic ? 'По этой теме прогнозов пока нет.' : empty}</p>
         {topic || view !== 'active'
           ? <button type="button" onClick={() => update(topic ? 'topic' : 'view', '')}>Все доступные</button>
-          : <Link to="/">К рынкам</Link>}
+          : <div className="news-empty-actions">
+              <button type="button" onClick={() => { setItems(null); setRefresh(n => n + 1); }}>Обновить</button>
+              <Link to="/">К рынкам</Link>
+            </div>}
       </div>}
-      <div className={view === 'active' ? 'news-grid' : 'news-list'}>
-        {visible.map((item, index) => view === 'active'
-          ? <Poster item={item} key={item.id} cover={covers[index]} lead={index === 0} now={now} pending={pendingId === item.id}
-                    onTrade={side => void open(item, side)} onHide={() => void hide(item.id, true)} />
-          : <Result key={item.id} item={item} now={now} />)}
-      </div>
+      <NewsCards items={cards.slice(0, limit)} view={view} now={now} pendingId={pendingId}
+                 onTrade={open} onHide={id => void hide(id, true)} />
       {cards.length > limit && <button className="news-more" type="button" onClick={() => setLimit(n => n + 12)}>Показать ещё</button>}
       {sheet}
     </>

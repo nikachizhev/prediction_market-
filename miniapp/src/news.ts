@@ -1,7 +1,7 @@
 import type { NewsItem, NewsView } from './api';
 
 export const views: { key: NewsView; label: string; empty: string }[] = [
-  { key: 'active', label: 'Доступные', empty: 'Пока нет новых прогнозов. Загляни в итоги или вернись к рынкам.' },
+  { key: 'active', label: 'Доступные', empty: 'Пока нет новых прогнозов. Твои ответы — в «Моих прогнозах».' },
   { key: 'mine', label: 'Мои прогнозы', empty: 'Здесь появятся твои прогнозы по новостям и их результаты.' },
   { key: 'results', label: 'Итоги', empty: 'Пока нет завершённых событий.' },
 ];
