@@ -66,3 +66,15 @@ def test_telegram_refusal_explains_the_admin_right(video):
     with patch("market.telegram.upload", side_effect=TelegramError("Telegram отклонил запрос.", status=403)), \
          pytest.raises(CommandError, match="админом канала"):
         run("--chat", "@chutye", "--file", str(video))
+
+
+def test_uploads_get_time_to_send_a_big_file(video, settings):
+    """The connect timeout also bounds sending the body: a few seconds are not enough for a video of several MB."""
+    from market import telegram
+    settings.TELEGRAM_BOT_TOKEN = "1:T"
+    with patch("market.telegram.session") as session:
+        session.return_value.post.return_value.ok = True
+        session.return_value.post.return_value.json.return_value = {"ok": True, "result": {"message_id": 5}}
+        run("--chat", "@chutye", "--file", str(video))
+    connect, read = session.return_value.post.call_args.kwargs["timeout"]
+    assert connect == telegram.UPLOAD_SEND_TIMEOUT >= 20 and read >= 60
