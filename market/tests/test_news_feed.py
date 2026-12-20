@@ -64,6 +64,15 @@ def test_public_binary_only_and_no_unapproved_or_hidden_content(reader):
     assert not {"offered", "source_text", "prob", "creator", "participants"}.intersection(item)
 
 
+def test_telegram_source_shows_the_channel_and_links_to_its_original_post(reader):
+    q = prediction()
+    link = "https://t.me/portal_games/42"
+    MarketDraft.objects.filter(question=q).update(news_url=link)
+    [item] = cards(reader[1])
+    assert item["publisher"] == "@portal_games" and item["url"] == link
+    assert "channel_id" not in item and "message_id" not in item
+
+
 def test_existing_web_search_drafts_can_supply_a_source_without_a_fake_headline(reader):
     q = prediction()
     MarketDraft.objects.filter(question=q).update(news_url=None, news_headline="", news_published_at=None)

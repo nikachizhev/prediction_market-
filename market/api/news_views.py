@@ -4,7 +4,7 @@ from datetime import timedelta
 from django.db.models import Count, F, Q
 from django.utils import timezone
 
-from sources.news import public_link
+from sources.news import public_link, publisher_name
 from ..feed_drafts import source_name
 from ..models import Position, Question, Trade
 from ..recommendations import behavioral_scores, exclude_dismissed
@@ -91,7 +91,8 @@ def news(request):
             "outcome": q.outcome if q.status == Question.Status.RESOLVED else None,
             "yes_percent": results.get(q.pk),
             "headline": draft.news_headline if draft.news_url else "",
-            "url": url, "publisher": source_name(url), "date": draft.news_published_at or draft.created_at,
+            "url": url, "publisher": publisher_name(url) if draft.news_url else source_name(url),
+            "date": draft.news_published_at or draft.created_at,
         })
     if view == "active" and items:
         items = _rank(items, trader, now)

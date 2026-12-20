@@ -93,6 +93,7 @@ def render(chat_id: int, text: str, buttons=None, *, message_id=None, notice=Fal
 
 def navigation():
     return [[{'text': '📝 Публикация рынков', 'callback_data': 'pc:queue:0'}],
+            [{'text': '📰 Новости из Telegram', 'callback_data': 'mb:news'}],
             [{'text': '👤 Кто писал боту', 'callback_data': 'mb:contacts:0'}],
             [{'text': '⚖️ Споры об исходе', 'callback_data': 'ds:queue:0'},
              {'text': '📜 История споров', 'callback_data': 'ds:history:0'}],
@@ -235,6 +236,10 @@ def show_contacts(chat_id, page=0, *, message_id=None):
 
 
 def handle_update(update: dict):
+    from sources import telegram_news
+    if 'channel_post' in update or 'edited_channel_post' in update or 'my_chat_member' in update:
+        telegram_news.channel_update(update)
+        return
     callback = update.get('callback_query')
     message = callback.get('message', {}) if callback else update.get('message', {})
     sender = (callback or message).get('from') or {}
@@ -258,9 +263,14 @@ def handle_update(update: dict):
             send(sender_id, f'Доступ только для модераторов. Ваш Telegram ID: {sender_id}.')
         return
     if not callback:
+        if message.get('forward_origin'):
+            send(sender_id, telegram_news.receive(message, forwarded=True))
+            return
         renew_panel(sender_id)
         command = text.split(maxsplit=1)[0].split('@')[0] if text else ''
-        if command == '/queue':
+        if command == '/news':
+            render(sender_id, telegram_news.preview_text(), navigation())
+        elif command == '/queue':
             show_queue(sender_id)
         elif command == '/publications':
             from .publication_bot import show_queue as show_publications
@@ -299,6 +309,9 @@ def handle_update(update: dict):
         return
     if data == 'mb:home':
         show_home(sender_id, message_id=panel_id)
+        return
+    if data == 'mb:news':
+        render(sender_id, telegram_news.preview_text(), navigation(), message_id=panel_id)
         return
     opened = re.fullmatch(r'mb:open:(\d{1,18})', data)
     if opened:

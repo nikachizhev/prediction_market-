@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, type NewsItem, type NewsView, type Side } from '../api';
 import { BalancePill } from '../components/BalancePill';
@@ -7,11 +7,29 @@ import { useTradeSheet } from '../components/TradeSheet';
 import { dayLabel, formatTime } from '../format';
 import { newsAge, remaining, resultLabel, selectNews, sorts, topics, views, type NewsSort } from '../news';
 import { chooseCovers, type Cover } from '../newsCovers';
+import { isTelegram, tg } from '../telegram';
 import { useImpression } from '../useImpression';
 import './news.css';
 
 function onImpression(market: number) {
   void api.event('feed_impression', { market, sort: 'news' }).catch(() => {});
+}
+
+function sourceLink(url: string) {
+  const link = { href: url, target: '_blank', rel: 'noreferrer' };
+  if (!isTelegram() || !/^https:\/\/t\.me\/[a-z][a-z0-9_]{3,31}\/[1-9]\d*$/i.test(url)) return link;
+  return {
+    ...link,
+    onClick(event: MouseEvent<HTMLAnchorElement>) {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      try {
+        tg.openTelegramLink(url);
+        event.preventDefault();
+      } catch {
+        // Keep the ordinary HTTPS link on clients without native link handling.
+      }
+    },
+  };
 }
 
 type CardProps = { item: NewsItem; cover: Cover; lead: boolean; now: number };
@@ -50,7 +68,7 @@ function Poster({ item, cover, lead, now, pending, onTrade, onHide }: CardProps 
     <article ref={article} className="story" aria-busy={pending}>
       <StoryArt cover={cover} lead={lead} />
       <div className="story-bar">
-        <a className="story-source" href={item.url} rel="noreferrer" target="_blank"
+        <a className="story-source" {...sourceLink(item.url)}
            aria-label={'Открыть источник ' + item.publisher} title={item.headline || item.publisher}>
           <span>{item.publisher}</span>
           {item.headline && <time dateTime={item.published_at}>· {newsAge(item.published_at, now)}</time>}
@@ -79,7 +97,7 @@ function Poster({ item, cover, lead, now, pending, onTrade, onHide }: CardProps 
             {item.title}
           </Link>
         </h2>
-        {item.headline && <a className="story-context" href={item.url} target="_blank" rel="noreferrer">{item.headline}</a>}
+        {item.headline && <a className="story-context" {...sourceLink(item.url)}>{item.headline}</a>}
         <div className="story-actions">
           <button type="button" disabled={pending} onClick={() => onTrade('yes')}>Да</button>
           <button type="button" disabled={pending} onClick={() => onTrade('no')}>Нет</button>
@@ -96,7 +114,7 @@ function Result({ item, cover, lead, now }: CardProps) {
       <div className="news-result-cover">
         <StoryArt cover={cover} lead={lead} />
         <div className="news-result-meta">
-          <a className="story-source" href={item.url} target="_blank" rel="noreferrer"
+          <a className="story-source" {...sourceLink(item.url)}
              aria-label={'Открыть источник ' + item.publisher}>
             <span>{item.publisher}</span> ↗
           </a>

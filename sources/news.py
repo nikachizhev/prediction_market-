@@ -1,4 +1,4 @@
-"""A bounded shortlist of public stories. Download configured RSS/Atom feeds only."""
+"""Filter and rank public stories from configured RSS/Atom feeds and the Telegram inbox."""
 from __future__ import annotations
 
 import logging
@@ -31,6 +31,20 @@ _https = URLValidator(schemes=["https"])
 _PROMO = re.compile(r"\b(?:реклама|промокод\w*|партн[её]рский материал|вебинар\w*|букмекер\w*|казино)\b", re.I)
 _ROUNDUP = re.compile(
     r"^(?:сегодня родил(?:[иа]сь|ся)|в этот день|дайджест|гороскоп|главные новости|итоги дня|куда сходить)\b", re.I)
+_CHANNEL_POST = re.compile(r"https://t\.me/([a-zA-Z][a-zA-Z0-9_]{3,31})/[1-9][0-9]*")
+
+
+def publisher_name(url: str) -> str:
+    post = _CHANNEL_POST.fullmatch(url)
+    if post:
+        return "@" + post[1].lower()
+    return urlsplit(url).hostname.removeprefix("www.")
+
+
+def telegram_link(url: str) -> bool:
+    host = (urlsplit(url).hostname or "").rstrip(".")
+    return any(host == domain or host.endswith("." + domain)
+               for domain in ("t.me", "telegram.me", "telegram.dog", "telegram.org"))
 
 
 @dataclass(frozen=True)
@@ -41,10 +55,21 @@ class Story:
     published: datetime
     publishers: int = 1
     interest: dict[str, int] = field(default_factory=dict, compare=False)
+    telegram_channel_id: int | None = None
+    telegram_ai_allowed: bool = False
 
     @property
     def publisher(self) -> str:
-        return urlsplit(self.url).hostname.removeprefix("www.")
+        return publisher_name(self.url)
+
+    @property
+    def can_generate(self) -> bool:
+        if self.telegram_channel_id is None:
+            return not telegram_link(self.url)
+        # Revocation applies immediately. Enabling generation does not release older preview-only posts.
+        return (self.telegram_ai_allowed and _CHANNEL_POST.fullmatch(self.url) is not None
+                and self.telegram_channel_id in settings.NEWS_TELEGRAM_CHANNEL_IDS
+                and self.telegram_channel_id in settings.NEWS_TELEGRAM_AI_CHANNEL_IDS)
 
 
 def public_link(url: str) -> bool:
@@ -87,6 +112,11 @@ def _text(entry, *names) -> str:
     return ""
 
 
+def eligible_text(title: str, text: str) -> bool:
+    return (10 <= len(title) <= 240 and not _ROUNDUP.search(title)
+            and not forbidden_topic(text) and not _PROMO.search(text))
+
+
 def parse_feed(body: bytes, now: datetime) -> list[Story]:
     if len(body) > MAX_BYTES or b"\0" in body or re.search(br"<!\s*(DOCTYPE|ENTITY)", body, re.I):
         raise ValueError("unsafe_xml")
@@ -100,15 +130,12 @@ def parse_feed(body: bytes, now: datetime) -> list[Story]:
             continue
         link = next(((a.get("href") or a.text or "").strip() for a in entry.findall("{*}link")
                      if a.get("rel", "alternate") == "alternate"), "")
-        if not public_link(link):
+        if not public_link(link) or telegram_link(link):
             continue
         url = canonical_url(link)
         title = _text(entry, "title")
         summary = _text(entry, "description", "summary", "content")[:350]
-        text = f"{title} {summary}"
-        if not 10 <= len(title) <= 240 or len(url) > 500 or _ROUNDUP.search(title):
-            continue
-        if forbidden_topic(text) or _PROMO.search(text):
+        if len(url) > 500 or not eligible_text(title, f"{title} {summary}"):
             continue
         stories.append(Story(title, summary, url, published))
         if len(stories) >= 100:

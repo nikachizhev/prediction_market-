@@ -52,6 +52,16 @@ describe('news feed', () => {
 });
 
 describe('news covers', () => {
+  it('links all three views to the original Telegram post', () => {
+    const item = { ...story, url: 'https://t.me/portal_games/42', publisher: '@portal_games' };
+    for (const view of ['active', 'mine', 'results'] as const) {
+      const html = renderToStaticMarkup(createElement(StaticRouter, { location: '/news' },
+        createElement(NewsCards, { items: [item], view, now, pendingId: null, onTrade() {}, onHide() {} })));
+      expect(html).toContain('Открыть источник @portal_games');
+      expect(html.split('href="' + item.url + '"').length - 1).toBe(view === 'active' ? 2 : 1);
+    }
+  });
+
   it('keeps the cover and links after a prediction and when results arrive', () => {
     const render = (view: 'active' | 'mine' | 'results', item: NewsItem) =>
       renderToStaticMarkup(createElement(StaticRouter, { location: '/news' },

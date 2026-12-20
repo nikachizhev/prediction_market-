@@ -3,8 +3,10 @@ import time
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection
+from django.utils import timezone
 from market import moderation, moderation_bot as bot
 from market.models import ModerationBotState
+from sources import telegram_news
 
 
 class Command(BaseCommand):
@@ -34,12 +36,19 @@ class Command(BaseCommand):
             except bot.ModerationTelegramError as exc:
                 raise CommandError(str(exc)) from None
             state, _ = ModerationBotState.objects.get_or_create(token_fingerprint=fingerprint)
+            allowed = ['message', 'callback_query']
+            if settings.NEWS_TELEGRAM_CHANNEL_IDS:
+                allowed.extend(['channel_post', 'edited_channel_post', 'my_chat_member'])
+            next_cleanup = 0
             self.stdout.write('Бот модерации запущен. Администраторы должны открыть его и нажать /start.')
             while True:
                 try:
+                    if time.monotonic() >= next_cleanup:
+                        telegram_news.purge(timezone.now())
+                        next_cleanup = time.monotonic() + 300
                     bot.flush_notifications()
                     updates = bot.api('getUpdates', offset=state.offset, timeout=0 if options['once'] else 15,
-                                      http_timeout=25, allowed_updates=['message', 'callback_query'])
+                                      http_timeout=25, allowed_updates=allowed)
                     for update in updates:
                         if update['update_id'] < state.offset:
                             continue

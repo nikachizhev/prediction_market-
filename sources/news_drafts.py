@@ -15,8 +15,8 @@ from market.ai_resolution import _citations
 from market.events import log_event
 from market.models import CATEGORIES, MarketDraft
 from market.similar import THRESHOLD, similarity
-from . import news_audience
-from .news import MAX_AGE, Story, public_link, shortlist, subject
+from . import news_audience, telegram_news
+from .news import MAX_AGE, Story, public_link, publisher_name, shortlist, subject, telegram_link
 
 MAX_DRAFTS = 5
 MAX_PROPOSALS = 2 * MAX_DRAFTS
@@ -31,7 +31,8 @@ PROMPT = """Сейчас %(now)s МСК. Подготовь прогнозы д�
 Сначала выбери темы, знакомые без специальных знаний. Нужна интрига, а не утверждённая дата релиза.
 Например, после рекорда первого дня спроси о сборах за выходные. Перед матчем спроси о его исходе.
 Предпочитай итог через 1–3 дня. Если возможно, хотя бы в одном вопросе приём закончится сегодня.
-У каждой новости coverage — число сайтов с похожим заголовком. Это сигнал интереса, а не проверка факта.
+У каждой новости coverage — число источников с похожим заголовком. Это сигнал интереса.
+Для постов Telegram (@канал) проверь событие на сайте первоисточника. Для итога укажи страницу вне Telegram.
 interest — предварительная оценка интересности от 0 до 100. При прочих равных выбирай сюжеты с большим
 баллом. Дату, неизвестность исхода и возможность проверки оцени отдельно независимо от балла.
 Один сюжет — один вопрос. Порог и срок в вопросе и правилах должны совпадать.
@@ -59,6 +60,8 @@ def candidates(stories: list[Story], now: datetime) -> list[Story]:
 
 
 def request_body(stories: list[Story], now: datetime, count: int) -> dict:
+    if any(not story.can_generate for story in stories):
+        raise ValueError("News preview is not authorised for AI generation")
     # Ask for twice the edition size, keeping at least two backups for a single-draft run.
     limit = min(len(stories), max(count + 2, count * 2))
     prompt = PROMPT % {
@@ -88,6 +91,8 @@ def _validate(item, stories: list[Story], cited: set[str], now: datetime):
     if not fields:
         return None, reason
     if not public_link(fields["source_url"]):
+        return None, "source"
+    if story.telegram_channel_id is not None and telegram_link(fields["source_url"]):
         return None, "source"
     if not now - MAX_AGE < story.published <= now or fields["resolves_at"] > now + timedelta(days=7):
         return None, "stale"
@@ -168,7 +173,11 @@ def generate(stories: list[Story], count: int = MAX_DRAFTS) -> dict:
         raise ValueError(f"count must be between 1 and {MAX_DRAFTS}")
     if not fd.enabled():
         raise fd.NoAnswer("disabled")
-    candidates_now = candidates(stories, timezone.now())
+    # Preview-only posts must not displace a usable article or affect its score.
+    stories = [story for story in stories if story.can_generate]
+    selected = candidates(stories, timezone.now())
+    changed = telegram_news.changed_urls(selected)
+    candidates_now = [story for story in selected if story.url not in changed]
     proposed = offered = 0
     dropped = Counter()
     if candidates_now:
@@ -181,16 +190,20 @@ def generate(stories: list[Story], count: int = MAX_DRAFTS) -> dict:
         if proposed > MAX_PROPOSALS:
             dropped["limit"] = proposed - MAX_PROPOSALS
         valid = []
+        changed = telegram_news.changed_urls(candidates_now)
         for item in items[:MAX_PROPOSALS]:
             fields, reason = _validate(item, candidates_now, cited, now)
             if not fields:
                 dropped[reason] += 1
                 continue
+            if fields["news_url"] in changed:
+                dropped["changed"] += 1
+                continue
             words = fd.topic(fields["title"])
             if any(similarity(words, prior) >= THRESHOLD for prior in taken):
                 dropped["similar"] += 1
                 continue
-            valid.append(_Candidate(fields, words, fd.source_name(fields["news_url"])))
+            valid.append(_Candidate(fields, words, publisher_name(fields["news_url"])))
         offered = _offer_best(valid, count, now, dropped)
     stats = {"eligible": len(stories), "shortlist": len(candidates_now), "proposed": proposed,
              "offered": offered, "dropped": dict(dropped)}

@@ -7,6 +7,7 @@ EMAIL_BACKEND = "django.core.mail.backends.locmem.EmailBackend"
 # with them (an unmocked call left a live keep-alive connection that broke the transport tests).
 TELEGRAM_BOT_TOKEN = ""
 MODERATION_BOT_TOKEN = ""
+NEWS_TELEGRAM_CHANNEL_IDS = NEWS_TELEGRAM_AI_CHANNEL_IDS = frozenset()
 GITHUB_TOKEN = ""
 # A key from a developer's .env must never make tests call the real model.
 LLM_API_KEY = ""

@@ -48,7 +48,8 @@ interface Me {
 interface NewsItem {
   id: number; title: string; category: string; closes_at: string; status: MarketStatus;
   outcome: Side | null; my_side: Side | null;
-  headline: string; url: string; publisher: string; published_at: string;
+  headline: string; url: string;                         // ссылка на исходную статью или публичный пост
+  publisher: string; published_at: string;               // домен издания или @имя канала, дата оригинала
   yes_percent: number | null;        // доля участников за ДА после итога, только от 5 участников
 }
 

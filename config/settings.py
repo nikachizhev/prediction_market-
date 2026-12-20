@@ -184,6 +184,11 @@ NEWS_FEEDS = tuple(url.strip() for url in os.environ.get(
     "https://www.championat.com/rss/news/,https://www.film.ru/rss.xml,https://rss.stopgame.ru/rss_news.xml,"
     "https://3dnews.ru/news/rss/,https://www.intermedia.ru/rss,https://www.goha.ru/rss/news",
 ).split(",") if url.strip())
+# Public channels are identified by their stable Bot API chat IDs, never a reusable @username.
+NEWS_TELEGRAM_CHANNEL_IDS = frozenset(
+    int(x) for x in os.environ.get("NEWS_TELEGRAM_CHANNEL_IDS", "").split(",") if x.strip())
+NEWS_TELEGRAM_AI_CHANNEL_IDS = frozenset(
+    int(x) for x in os.environ.get("NEWS_TELEGRAM_AI_CHANNEL_IDS", "").split(",") if x.strip())
 # Today's top searches in Russia (Google Trends RSS) go to the model as a starting point; empty — no trends.
 FEED_DRAFTS_TRENDS_URL = os.environ.get("FEED_DRAFTS_TRENDS_URL", "https://trends.google.com/trending/rss?geo=RU")
 # YouTube trending in FEED_DRAFTS_YOUTUBE_REGION (YouTube Data API v3, public data, 1 quota unit a day); no key — none.
