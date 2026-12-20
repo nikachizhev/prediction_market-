@@ -8,7 +8,8 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
-from django.http import HttpResponse, JsonResponse
+from django.http import JsonResponse
+from django.http.response import HttpResponseBase
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
@@ -19,6 +20,7 @@ from ..miniapp_auth import api_view
 from ..models import Challenge, FeedDismissal, Group, LedgerEntry, MarketComplaint, MarketSubscription, Position, Question, Trade, Trader
 from ..services import MarketError
 from . import serializers as s
+from ..evidence import evidence_response
 
 PAGE = 20
 
@@ -62,7 +64,7 @@ def endpoint(*methods, create: bool = False):
             except Group.DoesNotExist:
                 # An unknown chat code and someone else's chat look the same (spec E8.2).
                 return JsonResponse({"error": "Чат не найден."}, status=404)
-            return result if isinstance(result, HttpResponse) else JsonResponse(result, safe=False)
+            return result if isinstance(result, HttpResponseBase) else JsonResponse(result, safe=False)
         wrapper.__name__ = view.__name__
         return wrapper
     return decorate
@@ -409,6 +411,19 @@ def market(request, pk):
 
 
 @endpoint("GET")
+def market_evidence(request, pk):
+    # The development identity fallback must not serve evidence to an anonymous request.
+    scheme, _, init_data = request.headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "tma" or not init_data.strip():
+        return JsonResponse({"error": "Откройте приложение из Telegram."}, status=401)
+    market = get_market(request.trader, pk)
+    root = get_market(request.trader, market.parent_id) if market.parent_id else market
+    if not root.resolution_state:
+        raise Question.DoesNotExist
+    return evidence_response(root.evidence)
+
+
+@endpoint("GET")
 def publication_drafts(request):
     # Only the author can read unapproved texts, including rejected personal drafts.
     qs = Question.objects.filter(creator=request.trader, parent__isnull=True).exclude(publication_state="approved")
@@ -718,7 +733,7 @@ def events(request):
         if isinstance(market_id, bool) or not isinstance(market_id, int):
             raise BadRequest("Укажите рынок.")
         question = get_market(request.trader, market_id)
-        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon") else None}
+        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news") else None}
         # Suppress refresh/retry bursts; these events never grant coins or rewards.
         from ..models import Event
         if Event.objects.filter(trader=request.trader, name=name, props=props,

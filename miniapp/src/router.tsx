@@ -8,6 +8,7 @@ import { useToast } from './components/Toast';
 import { grantMessage } from './grants';
 import { challengeFromStartParam, chatFromStartParam, draftFromStartParam, marketFromStartParam } from './links';
 import { Onboarding } from './screens/Onboarding';
+import { NewsScreen } from './screens/News';
 import { Placeholder } from './screens/Placeholder';
 import { useSession } from './session';
 import { tg } from './telegram';
@@ -149,6 +150,7 @@ export const router = createBrowserRouter(
       element: <Layout />,
       children: [
         { path: '/', element: <FeedScreen /> },
+        { path: '/news', element: <NewsScreen /> },
         { path: '/mine', element: <MineScreen /> },
         { path: '/create', element: <CreateScreen /> },
         { path: '/rating', element: <RatingScreen /> },

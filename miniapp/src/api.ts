@@ -171,6 +171,16 @@ export interface MarketCard {
   b?: number;
 }
 
+export type NewsView = 'active' | 'mine' | 'results';
+
+export interface NewsItem extends Pick<MarketCard, 'id' | 'title' | 'category' | 'closes_at' | 'status' | 'outcome' | 'my_side'> {
+  yes_percent: number | null;
+  headline: string;
+  url: string;
+  publisher: string;
+  published_at: string;
+}
+
 // ---- Closed chats (docs/api.md, «Фаза 3b») ----
 
 /** `code` is the random link code, not the Telegram chat id. */
@@ -645,6 +655,20 @@ function withQuery(path: string, query?: Query): string {
   return qs ? `${path}?${qs}` : path;
 }
 
+export async function fetchMarketEvidence(url: string, signal: AbortSignal): Promise<Blob> {
+  if (!/^\/api\/markets\/\d+\/evidence$/.test(url)) {
+    throw new Error('Недопустимый адрес доказательства.');
+  }
+  const headers: Record<string, string> = { 'ngrok-skip-browser-warning': '1' };
+  const initData = tg.initData;
+  if (initData) headers.Authorization = `tma ${initData}`;
+  const response = await fetch(url, { headers, signal, cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error('Доказательство недоступно.');
+  const photo = await response.blob();
+  if (!photo.type.startsWith('image/')) throw new Error('Файл доказательства не является фото.');
+  return photo;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // The header lets API calls pass ngrok's free-tier browser warning during development; others ignore it.
   const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
@@ -796,6 +820,7 @@ export const api = {
   brag: (id: number) => request<BragResult>('POST', `/markets/${id}/brag`),
 
   categories: () => request<Category[]>('GET', '/categories'),
+  news: (view: NewsView) => request<{ items: NewsItem[] }>('GET', withQuery('/news', { view })),
 
   markets: (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
     request<{ items: MarketCard[]; next_page: number | null }>('GET', withQuery('/markets', params)),

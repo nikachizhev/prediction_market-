@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { api, ApiError, isAssistWarning } from './api';
+import { api, ApiError, fetchMarketEvidence, isAssistWarning } from './api';
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify(body), { status }));
@@ -168,5 +168,29 @@ describe('api client', () => {
       'key-2',
     );
     expect(JSON.parse(fetch.mock.calls[5][1]!.body as string)).toMatchObject({ chat: 'k7Q2', request_key: 'key-2' });
+  });
+});
+
+describe('market evidence', () => {
+  it('fetches the photo with Telegram authorization and disables caching', async () => {
+    vi.stubEnv('VITE_DEV_INIT_DATA', 'test-init-data');
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) =>
+      new Response(new Blob(['photo'], { type: 'image/jpeg' })));
+    vi.stubGlobal('fetch', fetch);
+    const signal = new AbortController().signal;
+    const photo = await fetchMarketEvidence('/api/markets/12/evidence', signal);
+    expect(photo.type).toBe('image/jpeg');
+    expect(fetch).toHaveBeenCalledWith('/api/markets/12/evidence', expect.objectContaining({
+      headers: expect.objectContaining({ Authorization: 'tma test-init-data' }),
+      signal, cache: 'no-store', redirect: 'error',
+    }));
+  });
+
+  it('rejects unauthorized responses and URLs outside the evidence API', async () => {
+    const fetch = mockFetch(404, { error: 'Рынок не найден.' });
+    const signal = new AbortController().signal;
+    await expect(fetchMarketEvidence('/api/markets/12/evidence', signal)).rejects.toThrow();
+    await expect(fetchMarketEvidence('https://example.test/api/markets/12/evidence', signal)).rejects.toThrow();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

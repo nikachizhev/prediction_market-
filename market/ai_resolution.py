@@ -87,9 +87,13 @@ def request_body(question: Question) -> dict:
 
 def _citations(message: dict) -> set[str]:
     urls = set()
-    for note in message.get("annotations") or []:
+    notes = message.get("annotations")
+    if not isinstance(notes, list):
+        return urls
+    for note in notes:
         if isinstance(note, dict) and note.get("type") == "url_citation":
-            url = (note.get("url_citation") or {}).get("url")
+            citation = note.get("url_citation")
+            url = citation.get("url") if isinstance(citation, dict) else None
             if isinstance(url, str):
                 urls.add(url)
     return urls

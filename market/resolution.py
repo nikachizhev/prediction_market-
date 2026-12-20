@@ -21,6 +21,7 @@ def public_state(question: Question, trader: Trader) -> dict | None:
     """What the market card shows about the stated outcome (by the creator or, phase 3d, a participant)."""
     if not question.resolution_state:
         return None
+    from django.urls import reverse
     from django.db.models import Q
     from .models import Dispute, Trade
     root = question.parent or question
@@ -31,7 +32,7 @@ def public_state(question: Question, trader: Trader) -> dict | None:
         may_dispute = Trade.objects.filter(trader=trader).filter(Q(question=root) | Q(question__parent=root)).exists()
     return {
         "proposed_outcome": question.proposed_outcome or None,
-        "evidence_url": root.evidence.url if root.evidence else None,
+        "evidence_url": reverse("api:market_evidence", args=[question.pk]) if root.evidence else None,
         "note": root.evidence_note,
         "dispute_until": root.dispute_until.isoformat() if root.dispute_until else None,
         "can_dispute": (root.resolution_state in (Question.Resolution.PENDING, Question.Resolution.DISPUTED)

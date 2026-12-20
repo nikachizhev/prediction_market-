@@ -15,6 +15,10 @@ def home(request):
     return redirect("/app/")
 
 
+def share_thumbnail(request, path):
+    return serve(request, path, document_root=settings.MEDIA_ROOT)
+
+
 def build_urlpatterns(legacy: bool) -> list:
     """Routes of the product; with `legacy` also the old server-rendered site, the A/B mock and sources."""
     patterns = [
@@ -22,8 +26,9 @@ def build_urlpatterns(legacy: bool) -> list:
         path("admin/", admin.site.urls),
         path("api/", include("market.api.urls")),
         re_path(r"^app/(?P<path>.*)$", miniapp, name="miniapp"),
-        # Evidence photos are shown in the Mini App. Fine for the MVP; behind a proxy, serve MEDIA_ROOT directly.
-        re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
+        # Only public sharing thumbnails are served without authentication.
+        re_path(r"^media/(?P<path>share/market-[0-9]+-[0-9]{10}\.jpg)$",
+                share_thumbnail),
     ]
     if legacy:
         return patterns + [

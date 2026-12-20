@@ -1,9 +1,10 @@
 // Market card from the feed (docs/mockups/Main.dc.html).
-import { memo, useEffect, useMemo, useRef } from 'react';
+import { memo, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { MarketCard, Position, Side, SubmarketCard } from '../api';
 import { formatCompact, formatEnds, formatMoney, pluralize } from '../format';
 import { positionSummary, sideLabel, splitPercents } from '../trade';
+import { useImpression } from '../useImpression';
 import { AnimatedNumber } from './AnimatedNumber';
 import { ChatTag } from './ChatTag';
 import { Sparkline } from './Sparkline';
@@ -37,20 +38,7 @@ export const MarketCardView = memo(function MarketCardView({
   onImpression,
   onOpen,
 }: MarketCardViewProps) {
-  const article = useRef<HTMLElement>(null);
-  const seen = useRef(false);
-  useEffect(() => {
-    if (!article.current || !onImpression || seen.current || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver((entries) => {
-      if (!seen.current && entries.some((entry) => entry.isIntersecting && entry.intersectionRatio >= 0.5)) {
-        seen.current = true;
-        onImpression(market);
-        observer.disconnect();
-      }
-    }, { threshold: 0.5 });
-    observer.observe(article.current);
-    return () => observer.disconnect();
-  }, [market, onImpression]);
+  const article = useImpression(market, onImpression);
   const pct = splitPercents(market.prob);
   const delta = Math.round(market.change_24h);
   const up = delta >= 0;

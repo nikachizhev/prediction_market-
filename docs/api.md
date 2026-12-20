@@ -45,6 +45,13 @@ interface Me {
   limits: Limits;
 }
 
+interface NewsItem {
+  id: number; title: string; category: string; closes_at: string; status: MarketStatus;
+  outcome: Side | null; my_side: Side | null;
+  headline: string; url: string; publisher: string; published_at: string;
+  yes_percent: number | null;        // доля участников за ДА после итога, только от 5 участников
+}
+
 interface MarketCard {
   id: number; title: string; category: string; prob: number;
   change_24h: number;                // в процентных пунктах, со знаком
@@ -84,6 +91,7 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 | `PATCH /api/me` | `{pseudonym?, show_real_name?, onboarded?, interests?: string[]}` — `interests` только из ключей категорий | `Me` |
 | `GET /api/categories` | — | `{slug, label}[]`: games «Игры», study «Учёба», tech «Технологии», sport «Спорт», fun «Фан» (weather «Погода» убрана 28.10.2026) |
 | `GET /api/markets` | `?category=&q=&sort=recommended\|hot\|new\|soon&page=` (20 на страницу) | `{items: MarketCard[], next_page: number \| null, total: number}` |
+| `GET /api/news` | `?view=active\|mine\|results` (по умолчанию `active`) | `{items: NewsItem[]}` — до 100 [прогнозов по новостям](prediction-news.md). Неизвестный режим возвращает 400 |
 | `GET /api/markets/{id}` | — | `MarketDetail` |
 | `GET /api/markets/{id}/history` | `?period=d\|w\|m\|all` | `{points: {t: string, p: number}[]}` |
 | `POST /api/markets/{id}/quote` | `{side, amount}` | `Quote` |
@@ -98,6 +106,16 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 | `POST /api/events` | `{name: "share" \| "onboarding_done" \| "onboarding_skip" \| "open_bot", props?: object}` | `{ok: true}` |
 
 «Указать итог» в «Моих» открывает бота: `https://t.me/<бот>?start=resolve_<id>`; «Оспорить итог» — `https://t.me/<бот>?start=dispute_<id>`.
+
+### Фото-доказательства
+
+`GET /api/markets/{id}/evidence` отдаёт файл из хранилища Django с `Cache-Control: private, no-store`.
+Запрос использует тот же заголовок `Authorization: tma <initData>` и те же правила доступа, что карточка рынка.
+Без действующей авторизации ответ 401. При отсутствии доступа или файла ответ 404.
+Для варианта рынка возвращается доказательство родительского рынка после проверки доступа к обоим.
+Поле `resolution.evidence_url` содержит адрес этого API, если к итогу приложен файл.
+Старые адреса `/media/evidence/…` закрыты. Публичные миниатюры для пересылки остаются под `/media/share/`.
+Для установки актуального Caddyfile используйте `deploy/deploy-server.sh` со сдаваемой ревизией.
 
 ## Фаза 2 (контракт, 27.10.2026)
 
