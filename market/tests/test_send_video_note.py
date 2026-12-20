@@ -68,13 +68,18 @@ def test_telegram_refusal_explains_the_admin_right(video):
         run("--chat", "@chutye", "--file", str(video))
 
 
-def test_uploads_get_time_to_send_a_big_file(video, settings):
-    """The connect timeout also bounds sending the body: a few seconds are not enough for a video of several MB."""
+def test_uploads_get_time_to_send_a_big_file(tmp_path, settings):
+    """The connect timeout also bounds sending the body: a few seconds are not enough for a video of several MB,
+    while small uploads keep failing fast when Telegram is unreachable."""
     from market import telegram
     settings.TELEGRAM_BOT_TOKEN = "1:T"
+    big = tmp_path / "big.mp4"
+    big.write_bytes(b"0" * (3_400 * 1024))
     with patch("market.telegram.session") as session:
         session.return_value.post.return_value.ok = True
         session.return_value.post.return_value.json.return_value = {"ok": True, "result": {"message_id": 5}}
-        run("--chat", "@chutye", "--file", str(video))
+        run("--chat", "@chutye", "--file", str(big))
     connect, read = session.return_value.post.call_args.kwargs["timeout"]
-    assert connect == telegram.UPLOAD_SEND_TIMEOUT >= 20 and read >= 60
+    assert 12 < connect < 15 and read == 60
+    assert telegram.upload_timeout({"photo": ("a.jpg", b"x" * 1000)}) == (telegram.UPLOAD_CONNECT_TIMEOUT, 60)
+    assert telegram.upload_timeout({"v": ("v.mp4", b"x" * (100 * 1024 * 1024))})[0] == telegram.UPLOAD_SEND_MAX
