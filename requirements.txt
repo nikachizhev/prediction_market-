@@ -10,6 +10,7 @@ psycopg[binary]==3.3.10
 gunicorn==23.0.0
 matplotlib==3.11.2
 prometheus-client==0.24.1
+hypothesis==6.177.1
 pytest==9.2.0
 pytest-django==4.14.0
 
@@ -31,6 +32,7 @@ psycopg-binary==3.3.10
 Pygments==2.21.0
 pyparsing==3.3.4
 python-dateutil==4.0.0
+sortedcontainers==2.4.0
 sqlparse==0.6.1
 typing_extensions==4.16.0
 tzdata==2026.6
