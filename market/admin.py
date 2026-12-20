@@ -2,6 +2,10 @@ from django.contrib import admin, messages
 from django.urls import path, reverse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.core.exceptions import PermissionDenied
+from django.http import Http404
+from django.utils.html import format_html
+
+from .evidence import evidence_response
 
 from . import services
 from .models import Payout, Position, Question, Trade, Trader, EmailVerification, PublicationDecision
@@ -70,7 +74,7 @@ class QuestionAdmin(admin.ModelAdmin):
     readonly_fields = ("status", "outcome", "answer", "q_yes", "q_no", "pool_yes", "pool_no", "created_at", "resolved_at", "hidden_at", "moderation_hidden", "refund_compensation",
                        # Phase 3d: who stated the outcome and the bond are money state — only services change them.
                        "proposed_by", "proposal_bond", "evidence_requested_at", "evidence_reminded_at",
-                       "participants_asked_at")
+                       "participants_asked_at", "evidence_link")
     actions = ["decide_yes", "decide_no", "decide_cancel", "unhide", "resolve_yes", "resolve_no", "close_selected", "annul_selected"]
 
     def get_readonly_fields(self, request, obj=None):
@@ -78,6 +82,10 @@ class QuestionAdmin(admin.ModelAdmin):
         if obj:
             fields += ("group", "kind", "creator", "b", "alpha", "initial_prob", "options", "number_min", "number_max", "tolerance", "resolution_criteria", "source_ref", "source_type")
         return fields
+
+    def get_exclude(self, request, obj=None):
+        # The default file widget links straight to storage. Use the permission-checked link instead.
+        return (*(super().get_exclude(request, obj) or ()), "evidence")
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -130,7 +138,24 @@ class QuestionAdmin(admin.ModelAdmin):
         })
 
     def get_urls(self):
-        return [path("<int:pk>/result/", self.admin_site.admin_view(self.result_view), name="market_question_result")] + super().get_urls()
+        return [
+            path("<int:pk>/result/", self.admin_site.admin_view(self.result_view), name="market_question_result"),
+            path("<int:pk>/evidence/", self.admin_site.admin_view(self.evidence_view), name="market_question_evidence"),
+        ] + super().get_urls()
+
+    @admin.display(description="Сохранённое доказательство")
+    def evidence_link(self, obj):
+        root = (obj.parent or obj) if obj else None
+        if not root or not root.evidence:
+            return "—"
+        return format_html('<a href="{}">Открыть файл</a>', reverse("admin:market_question_evidence", args=[obj.pk]))
+
+    def evidence_view(self, request, pk):
+        question = get_object_or_404(self.get_queryset(request), pk=pk)
+        root = question.parent or question
+        if not all(self.has_view_or_change_permission(request, item) for item in (question, root)):
+            raise PermissionDenied
+        return evidence_response(root.evidence)
 
     @admin.display(description="Результат")
     def result_link(self, obj):
@@ -384,11 +409,39 @@ class ChallengeAdmin(admin.ModelAdmin):
     search_fields = ("title", "code")
     actions = ("decide_yes", "decide_no", "decide_cancel", "mark_clear", "reject")
     fields = ("title", "criteria", "side", "stake", "status", "check_state", "check_reason", "complaint",
-              "author", "author_answer", "author_proof", "author_proof_note",
-              "opponent", "opponent_answer", "opponent_proof", "opponent_proof_note",
+              "author", "author_answer", "author_proof_link", "author_proof_note",
+              "opponent", "opponent_answer", "opponent_proof_link", "opponent_proof_note",
               "disputed_by", "dispute_stake", "proof_until", "resolves_at", "expires_at",
               "outcome", "winner", "payout", "burned", "closed_reason", "decided_by", "finished_at")
     readonly_fields = fields
+
+    def get_urls(self):
+        return [
+            path("<int:pk>/proof/<str:side>/", self.admin_site.admin_view(self.proof_view),
+                 name="market_challenge_proof"),
+        ] + super().get_urls()
+
+    def proof_view(self, request, pk, side):
+        challenge = get_object_or_404(self.get_queryset(request), pk=pk)
+        if not self.has_view_or_change_permission(request, challenge):
+            raise PermissionDenied
+        if side not in ("author", "opponent"):
+            raise Http404
+        return evidence_response(getattr(challenge, f"{side}_proof"))
+
+    def _proof_link(self, obj, side):
+        if not obj or not getattr(obj, f"{side}_proof"):
+            return "—"
+        return format_html('<a href="{}">Открыть файл</a>',
+                           reverse("admin:market_challenge_proof", args=[obj.pk, side]))
+
+    @admin.display(description="Доказательство автора")
+    def author_proof_link(self, obj):
+        return self._proof_link(obj, "author")
+
+    @admin.display(description="Доказательство соперника")
+    def opponent_proof_link(self, obj):
+        return self._proof_link(obj, "opponent")
 
     def has_add_permission(self, request):
         return False

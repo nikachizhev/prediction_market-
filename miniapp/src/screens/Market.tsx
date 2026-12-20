@@ -1,7 +1,7 @@
 // Market card from docs/mockups/Market.dc.html: open / waiting / review / finished states.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
+import { api, ApiError, fetchMarketEvidence, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
 import { lineYAt } from '../chartMotion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { Avatar } from '../components/Avatar';
@@ -796,16 +796,35 @@ function Figure({ label, value, extra }: { label: string; value: string; extra?:
 
 /** The photo of the result, only when there is one: a result without a photo is a normal result (phase 3d). */
 function Evidence({ url, compact = false }: { url: string | null; compact?: boolean }) {
-  if (!url) return null;
+  const [photo, setPhoto] = useState<{ source: string; objectUrl: string | null } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    const controller = new AbortController();
+    let objectUrl: string | undefined;
+    fetchMarketEvidence(url, controller.signal).then((blob) => {
+      if (controller.signal.aborted) return;
+      objectUrl = URL.createObjectURL(blob);
+      setPhoto({ source: url, objectUrl });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPhoto({ source: url, objectUrl: null });
+    });
+    return () => {
+      controller.abort();
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+
+  if (!url || photo?.source !== url) return null;
+  if (!photo.objectUrl) return <p>Фото-доказательство недоступно.</p>;
   return (
     <a
       className={`mk-evidence ${compact ? 'is-compact' : ''}`}
-      href={url}
+      href={photo.objectUrl}
       target="_blank"
       rel="noopener noreferrer"
       aria-label="Открыть фото-доказательство"
     >
-      <img src={url} alt="Фото-доказательство от автора" loading="lazy" />
+      <img src={photo.objectUrl} alt="Фото-доказательство от автора" loading="lazy" />
     </a>
   );
 }

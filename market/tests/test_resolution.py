@@ -156,7 +156,7 @@ def test_public_state(people, market):
     assert resolution.public_state(market, anya) is None
     q = propose(market, creator)
     state = resolution.public_state(q, anya)
-    assert state["proposed_outcome"] == "yes" and state["evidence_url"].startswith("/media/evidence/")
+    assert state["proposed_outcome"] == "yes" and state["evidence_url"] == f"/api/markets/{q.pk}/evidence"
     assert state["can_dispute"] and not resolution.public_state(q, creator)["can_dispute"]
 
 

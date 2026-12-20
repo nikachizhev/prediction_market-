@@ -19,6 +19,7 @@ urlpatterns = [
     path("feed/reset-hidden", views.reset_dismissals, name="reset_dismissals"),
     path("markets/<int:pk>/dismiss", views.dismiss_market, name="dismiss_market"),
     path("markets/<int:pk>", views.market, name="market"),
+    path("markets/<int:pk>/evidence", views.market_evidence, name="market_evidence"),
     path("markets/<int:pk>/history", views.history, name="history"),
     path("markets/<int:pk>/quote", views.quote, name="quote"),
     path("markets/<int:pk>/buy", views.buy, name="buy"),

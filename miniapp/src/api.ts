@@ -655,6 +655,20 @@ function withQuery(path: string, query?: Query): string {
   return qs ? `${path}?${qs}` : path;
 }
 
+export async function fetchMarketEvidence(url: string, signal: AbortSignal): Promise<Blob> {
+  if (!/^\/api\/markets\/\d+\/evidence$/.test(url)) {
+    throw new Error('Недопустимый адрес доказательства.');
+  }
+  const headers: Record<string, string> = { 'ngrok-skip-browser-warning': '1' };
+  const initData = tg.initData;
+  if (initData) headers.Authorization = `tma ${initData}`;
+  const response = await fetch(url, { headers, signal, cache: 'no-store', redirect: 'error' });
+  if (!response.ok) throw new Error('Доказательство недоступно.');
+  const photo = await response.blob();
+  if (!photo.type.startsWith('image/')) throw new Error('Файл доказательства не является фото.');
+  return photo;
+}
+
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
   // The header lets API calls pass ngrok's free-tier browser warning during development; others ignore it.
   const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
