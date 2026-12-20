@@ -7,10 +7,6 @@ SITE_HOST {
 		root * /opt/prediction_market/app/staticfiles
 		file_server
 	}
-	handle_path /media/* {
-		root * /opt/prediction_market/media
-		file_server
-	}
 	handle {
 		reverse_proxy 127.0.0.1:8000
 	}

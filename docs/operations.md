@@ -8,7 +8,7 @@
 
 | Компонент | Юнит systemd | Что делает |
 | --- | --- | --- |
-| Caddy | `caddy` | HTTPS, раздаёт `/static/` и `/media/`, остальное проксирует в gunicorn ([deploy/Caddyfile](../deploy/Caddyfile)) |
+| Caddy | `caddy` | HTTPS, раздаёт `/static/`, остальное проксирует в gunicorn ([deploy/Caddyfile](../deploy/Caddyfile)) |
 | Веб и API | `pm-web` | gunicorn, 3 процесса, `127.0.0.1:8000`: Mini App `/app/`, API `/api/`, админка |
 | Бот | `pm-bot` | `run_telegram_bot`, long polling |
 | Очередь бота | `pm-bot-jobs` | `run_bot_jobs`: графики и сообщения участникам об итоге |
