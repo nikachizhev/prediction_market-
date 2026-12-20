@@ -32,7 +32,8 @@ interface Opened {
   key: number;
 }
 
-const isDetail = (m: MarketCard | MarketDetail): m is MarketDetail => 'can_trade' in m;
+type TradeTarget = Pick<MarketCard, 'id' | 'status' | 'closes_at'>;
+const isDetail = (m: TradeTarget): m is MarketDetail => 'can_trade' in m;
 
 /**
  * Returns `open(market, side)` and the sheet element to render. A feed card is
@@ -40,7 +41,7 @@ const isDetail = (m: MarketCard | MarketDetail): m is MarketDetail => 'can_trade
  * possible the sheet stays closed and a toast explains why.
  */
 export function useTradeSheet(handlers: TradeHandlers = {}): {
-  open: (market: MarketCard | MarketDetail, side: Side) => Promise<void>;
+  open: (market: TradeTarget, side: Side) => Promise<void>;
   sheet: ReactNode;
   pendingId: number | null;
 } {
@@ -54,7 +55,7 @@ export function useTradeSheet(handlers: TradeHandlers = {}): {
   handlersRef.current = handlers;
 
   const open = useCallback(
-    async (market: MarketCard | MarketDetail, side: Side) => {
+    async (market: TradeTarget, side: Side) => {
       tg.HapticFeedback.impact('light');
       const closed = cardBlockReason(market);
       if (closed) {

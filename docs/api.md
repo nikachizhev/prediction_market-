@@ -45,6 +45,13 @@ interface Me {
   limits: Limits;
 }
 
+interface NewsItem {
+  id: number; title: string; category: string; closes_at: string; status: MarketStatus;
+  outcome: Side | null; my_side: Side | null;
+  headline: string; url: string; publisher: string; published_at: string;
+  yes_percent: number | null;        // доля участников за ДА после итога, только от 5 участников
+}
+
 interface MarketCard {
   id: number; title: string; category: string; prob: number;
   change_24h: number;                // в процентных пунктах, со знаком
@@ -84,6 +91,7 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 | `PATCH /api/me` | `{pseudonym?, show_real_name?, onboarded?, interests?: string[]}` — `interests` только из ключей категорий | `Me` |
 | `GET /api/categories` | — | `{slug, label}[]`: games «Игры», study «Учёба», tech «Технологии», sport «Спорт», fun «Фан» (weather «Погода» убрана 28.10.2026) |
 | `GET /api/markets` | `?category=&q=&sort=recommended\|hot\|new\|soon&page=` (20 на страницу) | `{items: MarketCard[], next_page: number \| null, total: number}` |
+| `GET /api/news` | `?view=active\|mine\|results` (по умолчанию `active`) | `{items: NewsItem[]}` — до 100 [прогнозов по новостям](prediction-news.md). Неизвестный режим возвращает 400 |
 | `GET /api/markets/{id}` | — | `MarketDetail` |
 | `GET /api/markets/{id}/history` | `?period=d\|w\|m\|all` | `{points: {t: string, p: number}[]}` |
 | `POST /api/markets/{id}/quote` | `{side, amount}` | `Quote` |

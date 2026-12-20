@@ -884,6 +884,12 @@ class MarketDraft(models.Model):
     feed = models.BooleanField(default=False, db_index=True)
     ai_source = models.CharField(max_length=120, blank=True, default="")   # goes to Question.ai_source
     source_url = models.URLField(max_length=500, blank=True, default="")   # a link from the search results
+    # The story that prompted the question can differ from the source that will settle it.
+    # NULL keeps ordinary drafts independent. Replaying a feed cannot offer the same article twice.
+    news_url = models.URLField(max_length=500, null=True, blank=True, unique=True)
+    news_headline = models.CharField(max_length=240, blank=True, default="")
+    news_published_at = models.DateTimeField(null=True, blank=True)
+    news_interest = models.JSONField(default=dict, blank=True)  # six components at selection time and total
     # {moderator chat id: message id} of the previews, edited after `Создать` / `Пропустить`.
     offered = models.JSONField(default=dict, blank=True)
     skipped_at = models.DateTimeField(null=True, blank=True)

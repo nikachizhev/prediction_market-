@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Обложки прогнозов по новостям</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; color: #14171c; background: #f4f5f7; font: 16px/1.45 system-ui, sans-serif }
+    main { max-width: 1080px; margin: auto; padding: clamp(20px, 4vw, 44px) }
+    h1 { margin: 0; font-size: clamp(31px, 5vw, 54px); line-height: 1.07; letter-spacing: -.05em }
+    p { margin: 12px 0 0; opacity: .76 }
+    section { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 30px 24px; margin-top: 32px }
+    a { color: inherit; text-decoration: none; border-radius: 12px }
+    a:focus-visible { outline: 3px solid #347ef5; outline-offset: 6px }
+    h2 { display: flex; align-items: baseline; gap: .6em; margin: 0 0 12px; font-size: clamp(17px, 2.4vw, 23px); letter-spacing: -.035em }
+    a:hover h2 { text-decoration: underline; text-underline-offset: .18em }
+    span { color: #4467ad; font: 600 14px/1.2 ui-monospace, monospace }
+    img { display: block; width: 100%; height: auto; border-radius: 16px; background: #202734 }
+    @media (max-width: 700px) { section { grid-template-columns: 1fr } }
+    @media (prefers-color-scheme: dark) { body { background: #121419; color: #eef0f4 } span { color: #9ebcff } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Обложки новостей</h1>
+    <p>90 иллюстраций в 10 наборах. Нажмите на набор, чтобы открыть его в полном размере.</p>
+    <section aria-label="Наборы обложек">
+      <a href="../../../miniapp/src/assets/news-matches.webp">
+        <h2><span>01</span>Футбол, теннис и хоккей</h2>
+        <img src="../../../miniapp/src/assets/news-matches.webp" width="1254" height="1254" alt="Гол, удар, стадион, мяч на траве, подача, ракетка, хоккеист, вратарь, баскетбол">
+      </a>
+      <a href="../../../miniapp/src/assets/news-sport.webp">
+        <h2><span>02</span>Соревнования</h2>
+        <img src="../../../miniapp/src/assets/news-sport.webp" width="1254" height="1254" alt="Бокс, автогонки, бег, лыжи, фигурное катание, волейбол, шахматы, плавание, медаль">
+      </a>
+      <a href="../../../miniapp/src/assets/news-cinema.webp">
+        <h2><span>03</span>Кино и сериалы</h2>
+        <img src="../../../miniapp/src/assets/news-cinema.webp" width="1254" height="1254" alt="Попкорн, хлопушка, плёнка, премьера, награда, съёмки, домашний кинотеатр, стриминг, телешоу" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-sound.webp">
+        <h2><span>04</span>Музыка и эфир</h2>
+        <img src="../../../miniapp/src/assets/news-sound.webp" width="1254" height="1254" alt="Микрофон, гитара, фестиваль, наушники, винил, микшер, телестудия, блог, подкаст" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-games.webp">
+        <h2><span>05</span>Игры и киберспорт</h2>
+        <img src="../../../miniapp/src/assets/news-games.webp" width="1254" height="1254" alt="Геймпад, аркада, портативная консоль, гарнитура, турнир, замок, футуристический город, VR, игровой компьютер" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-devices.webp">
+        <h2><span>06</span>Гаджеты и компьютеры</h2>
+        <img src="../../../miniapp/src/assets/news-devices.webp" width="1254" height="1254" alt="Камера смартфона, телефон, ноутбук, процессор, видеокарта, наушники, часы, фотоаппарат, VR-шлем" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-future.webp">
+        <h2><span>07</span>ИИ, космос и наука</h2>
+        <img src="../../../miniapp/src/assets/news-future.webp" width="1254" height="1254" alt="Цифровой мозг, нейросеть, робот на заводе, домашний робот, серверы, спутник, ракета, программирование, микроскоп" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-world.webp">
+        <h2><span>08</span>Город, погода и учёба</h2>
+        <img src="../../../miniapp/src/assets/news-world.webp" width="1254" height="1254" alt="Жара, гроза, снегопад, Новый год, фейерверк, университет, библиотека, лекция, город" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-covers.webp">
+        <h2><span>09</span>Спорт, музыка и кино</h2>
+        <img src="../../../miniapp/src/assets/news-covers.webp" width="1254" height="1254" alt="Концерт, футбол, игры, кинотеатр, космос, микросхема, винил, университет, зима" loading="lazy">
+      </a>
+      <a href="../../../miniapp/src/assets/news-events.webp">
+        <h2><span>10</span>Спорт и технологии</h2>
+        <img src="../../../miniapp/src/assets/news-events.webp" width="1254" height="1254" alt="Хоккей, теннис, кубок, киберспорт, робот, соцсети, телевидение, баскетбол, город под дождём" loading="lazy">
+      </a>
+    </section>
+  </main>
+</body>
+</html>
