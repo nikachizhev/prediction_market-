@@ -141,6 +141,17 @@ ssh root@2.56.179.137 'chmod 644 /tmp/circle.mp4 && cd /opt/prediction_market/ap
 
 Без `--dry-run` — публикация; `--silent` — без уведомления подписчикам.
 
+## Пак эмодзи из папки
+
+Бот сам создаёт пак кастомных эмодзи (`createNewStickerSet`) из папки PNG/WEBP — не нужно загружать по одной в @Stickers. Картинки берутся по порядку имён и подгоняются под 100×100; эмодзи для каждой — из файла со строками `01_orb.png — 🔮` (`--map`). Пак называется `<имя>_by_PredictsMarketBot`, владелец (`--owner`, его Telegram ID) должен хотя бы раз написать боту. Образцы — `docs/promo/channel/emoji/` и `mosaic/` (собирает `make_assets.py`).
+
+```bash
+scp -r docs/promo/channel/emoji root@2.56.179.137:/tmp/emoji
+ssh root@2.56.179.137 'chmod -R a+rX /tmp/emoji && cd /opt/prediction_market/app && sudo -u pm /opt/prediction_market/venv/bin/python manage.py emoji_pack --owner <ваш Telegram ID> --name chutye --title "Чутьё" --dir /tmp/emoji --map /tmp/emoji/README.txt --pixel --dry-run'
+```
+
+Без `--dry-run` — создание; `--add` — дописать картинки в уже созданный пак. Плитки мозаики — то же с `--dir /tmp/mosaic` и своим `--name`.
+
 ## Дашборд в Metabase
 
 Дашборд для команды (спека, E7) — [Metabase](https://www.metabase.com) в Docker. Он читает только схему `analytics`: представления без имён, псевдонимов, username, Telegram ID и фото. Схему создаёт миграция (только в PostgreSQL), роль `metabase_ro` может читать её и больше ничего.
