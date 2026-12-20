@@ -196,6 +196,10 @@ npm run dev
 
 ## Проверки
 
+[Матрица прав, локальное покрытие и отчёты GitLab](docs/security.md)
+содержат команды для текущей ветки и сценарии проверки отзыва доступа.
+Версия для этих проверок определяется SHA пайплайна.
+
 ```bash
 .venv/bin/python manage.py check
 .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.test_settings
