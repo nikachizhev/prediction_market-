@@ -67,12 +67,20 @@ miniapp:build:
     - node --version && npm --version
     - cd miniapp
     - npm ci --no-audit --no-fund
-    - npm test -- --run
+    - npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=../reports/vitest.xml
     # "build" runs tsc --noEmit, then vite build into miniapp/dist.
     - npm run build
+  coverage: '/Lines\s*:\s*[0-9.]+%/'
   artifacts:
     name: "miniapp-dist-$CI_COMMIT_SHORT_SHA"
-    paths: [miniapp/dist/]
+    reports:
+      junit: reports/vitest.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/miniapp/cobertura-coverage.xml
+    paths:
+      - miniapp/dist/
+      - reports/miniapp/
     expire_in: 30 days
 
 backend:check:
