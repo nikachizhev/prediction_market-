@@ -238,7 +238,8 @@ def test_api_shows_my_tickets_and_the_rules(client, bot_token):  # noqa: F811
     play(me, markets=2, per_market=2)
     code, body = api.get("giveaway")
     assert code == 200
-    assert body["prizes"] == ["iPhone SE", "GTA: San Andreas", "Motorola RAZR V3"] and "раскладушка" in body["prizes_note"]
+    assert body["prizes"] == ["iPhone SE", "GTA: San Andreas", "Motorola RAZR V3"]
+    assert "первого поколения (2016)" in body["prizes_note"] and "раскладушка" in body["prizes_note"]
     assert body["me"] == {"plays": False, "eligible": False, "excluded": False, "forecasts": 4, "markets": 2,
                           "days": 1, "friends": 0, "big_markets": 0, "tickets": 0,
                           "parts": {"friends": 0, "markets": 0, "days": 0}}
