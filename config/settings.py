@@ -209,7 +209,9 @@ GIVEAWAY_DRAW_AT = os.environ.get("GIVEAWAY_DRAW_AT", "2026-12-31T18:00:00+03:00
 # Drawn in this order, one prize per person (changed 18.12.2026 from iPhone 16 and GTA 6 to a 2006–07 set).
 GIVEAWAY_PRIZES = ("iPhone SE", "GTA: San Andreas", "Motorola RAZR V3")
 GIVEAWAY_PRIZES_NOTE = os.environ.get(
-    "GIVEAWAY_PRIZES_NOTE", "GTA: San Andreas — на диске для PC, Motorola RAZR V3 — та самая раскладушка, в рабочем состоянии.")
+    "GIVEAWAY_PRIZES_NOTE",
+    "iPhone SE — первого поколения (2016), б/у в рабочем состоянии; GTA: San Andreas — на диске для PC; "
+    "Motorola RAZR V3 — раскладушка, б/у в рабочем состоянии.")
 GIVEAWAY_ORGANIZER = os.environ.get("GIVEAWAY_ORGANIZER", "команда проекта «Рынок прогнозов»")
 GIVEAWAY_MIN_STAKE = 10         # a forecast: one purchase of at least this many coins...
 GIVEAWAY_MIN_FORECASTS = 5      # ...to take part: this many forecasts
