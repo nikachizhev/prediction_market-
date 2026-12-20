@@ -47,7 +47,8 @@ def test_bad_story_is_excluded(changes):
     assert not news.parse_feed(rss(**changes), NOW)
 
 
-@pytest.mark.parametrize("body", [b"<!DOCTYPE x><rss/>", b"<rss>\0", b" " * (news.MAX_BYTES + 1)])
+@pytest.mark.parametrize("body", [b"<!DOCTYPE x><rss/>", b"<rss>\0", b" " * (news.MAX_BYTES + 1)],
+                         ids=['doctype', 'nul-byte', 'oversize'])
 def test_unsafe_document_is_rejected(body):
     with pytest.raises(ValueError):
         news.parse_feed(body, NOW)

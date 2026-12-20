@@ -82,11 +82,22 @@ backend:check:
   script:
     - python manage.py check
     - python manage.py makemigrations --check --dry-run --settings=config.test_settings
-    - python -m pytest --ds=config.test_settings -q -p no:cacheprovider --junitxml=report-sqlite.xml
+    - python -m pip install -r requirements-coverage.txt
+    - python -m coverage run -m pytest --ds=config.test_settings -q -p no:cacheprovider --junitxml=report-sqlite.xml
+    - python -m coverage xml
+    - python -m coverage html
+    - python -m coverage json
+    - python scripts/coverage_summary.py
+  coverage: '/Backend lines covered: [0-9.]+%/'
   artifacts:
     when: always
     reports:
       junit: report-sqlite.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/backend/cobertura.xml
+    paths:
+      - reports/backend/
     expire_in: 7 days
 
 backend:test-postgres:
