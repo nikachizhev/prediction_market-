@@ -5,10 +5,26 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <title>Рынок прогнозов</title>
-    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <script id="telegram-sdk" async src="https://telegram.org/js/telegram-web-app.js"
+            onerror="this.dataset.failed='1'"></script>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div id="startup" style="padding:32px;font:16px/1.5 system-ui;text-align:center">
+        <p role="status">Открываем «Чутьё»…</p>
+        <button hidden type="button" onclick="location.reload()">Загрузить заново</button>
+      </div>
+    </div>
+    <script>
+      // This works even if the module bundle fails to download.
+      setTimeout(function () {
+        const panel = document.getElementById('startup');
+        if (panel && panel.querySelector('button').hidden) {
+          panel.querySelector('p').textContent = 'Не удалось загрузить приложение. Проверьте соединение.';
+          panel.querySelector('button').hidden = false;
+        }
+      }, 15000);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

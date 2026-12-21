@@ -143,7 +143,7 @@ function SessionGate({ children }: { children: ReactNode }) {
   }
   // Screens call the API only after POST /api/session: it is the request that
   // creates the account and decides about the starter pack and the daily bonus.
-  if (!me) return <Placeholder title="" header={<BalancePill />} cards={3} />;
+  if (!me) return <Placeholder title="Входим в «Чутьё»…" header={<BalancePill />} cards={3} />;
   return <>{children}</>;
 }
 
