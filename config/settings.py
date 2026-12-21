@@ -245,6 +245,18 @@ MODERATION_ADMIN_IDS = tuple(x.strip() for x in os.environ.get("MODERATION_ADMIN
 # Daily numbers for the team in the moderation bot (market/daily_digest.py): yesterday's, after this Moscow hour.
 DAILY_DIGEST_ENABLED = os.environ.get("DAILY_DIGEST_ENABLED", "1") == "1"
 DAILY_DIGEST_HOUR = 9
+
+# The live sticker pack of market cards (market/market_stickers.py): the bot keeps a sticker per open public-feed
+# market and redraws it when the price moves. Off unless MARKET_STICKERS_ENABLED=1 and an owner (Telegram ID) is set.
+MARKET_STICKERS_ENABLED = os.environ.get("MARKET_STICKERS_ENABLED", "0") == "1"
+MARKET_STICKERS_OWNER = int(os.environ.get("MARKET_STICKERS_OWNER", "0") or 0)
+MARKET_STICKERS_NAME = os.environ.get("MARKET_STICKERS_NAME", "chutye_markets")   # the pack: <name>_by_<bot>
+MARKET_STICKERS_MAX = 40            # the most popular open markets
+MARKET_STICKERS_EVERY_MINUTES = 20  # how often the worker looks
+MARKET_STICKERS_PER_RUN = 6         # changes per look: Telegram limits how fast sticker sets change
+MARKET_STICKERS_MIN_MOVE = 1        # percentage points: a smaller move keeps the sticker
+MARKET_STICKERS_REFRESH_HOURS = 24  # redraw anyway, so the week chart moves on
+MARKET_STICKERS_RESULT_HOURS = 24   # a settled market shows its outcome this long, then leaves the pack
 TELEGRAM_BOT_USERNAME = os.environ.get("TELEGRAM_BOT_USERNAME", "").lstrip("@")
 TELEGRAM_APP_NAME = os.environ.get("TELEGRAM_APP_NAME", "app")  # short name of the Mini App in BotFather
 TELEGRAM_INIT_DATA_MAX_AGE = 24 * 3600
