@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -173,3 +173,51 @@ def test_movers_rank_absolute_change_and_apply_public_activity_filters():
     assert all(row["trade_count_24h"] == 2 for row in rows)
     assert results[1].structuredContent["markets"] == []
     assert [row["market_id"] for row in results[2].structuredContent["markets"]] == [other.pk]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_deadlines_separate_open_markets_from_awaiting_resolution():
+    now = timezone.now()
+    closes = Question.objects.create(title="Closing", category="study",
+                                    deadline=now + timedelta(hours=2), resolves_at=now + timedelta(days=2))
+    overdue = Question.objects.create(title="Deadline passed", category="study",
+                                      deadline=now - timedelta(hours=2))
+    closed = Question.objects.create(title="Closed", category="study", status=Question.Status.CLOSED,
+                                     resolves_at=now - timedelta(days=1))
+    Question.objects.create(title="Far", category="study", deadline=now + timedelta(days=3))
+    Question.objects.create(title="Other category", category="fun", deadline=closes.deadline)
+    Question.objects.create(title="Hidden", category="study", deadline=closes.deadline, hidden_at=now)
+    group = Group.objects.create(name="Private", kind="chat")
+    Question.objects.create(title="Private", group=group, category="study", deadline=closes.deadline)
+    Question.objects.create(title="Settled", category="study", status=Question.Status.RESOLVED)
+    _, results = invoke(("list_market_deadlines", {"category": "study", "hours": 3}),
+                        ("list_market_deadlines", {"hours": 169}))
+    data = results[0].structuredContent
+    assert [row["market_id"] for row in data["closing_soon"]] == [closes.pk]
+    assert data["closing_soon"][0]["closes_at"] == closes.deadline.isoformat()
+    assert data["closing_soon"][0]["resolves_at"] == closes.resolves_at.isoformat()
+    assert [row["market_id"] for row in data["awaiting_resolution"]] == [closed.pk, overdue.pk]
+    assert results[1].isError
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recent_activity_deduplicates_participants_across_options():
+    root = Question.objects.create(title="Options")
+    yes = Question.objects.create(title="A", parent=root)
+    no = Question.objects.create(title="B", parent=root)
+    hidden = Question.objects.create(title="Hidden option", parent=root)
+    trader = Trader.objects.create(name="Active trader")
+    earlier = Trader.objects.create(name="Earlier trader")
+    old_trade = services.buy(earlier, yes, "yes", 10)
+    Trade.objects.filter(pk=old_trade.pk).update(created_at=timezone.now() - timedelta(hours=25))
+    last_move = services.buy(trader, yes, "no", 10)
+    services.buy(trader, no, "yes", 10)
+    services.buy(earlier, hidden, "yes", 10)
+    Question.objects.filter(pk=hidden.pk).update(hidden_at=timezone.now())
+    _, results = invoke(("get_market", {"market_id": root.pk}))
+    data = results[0].structuredContent["market"]
+    assert data["trade_count_24h"] == 2
+    assert data["active_participant_count_24h"] == 1
+    assert data["participant_count"] == 2
+    assert [row["market_id"] for row in data["options"]] == [yes.pk, no.pk]
+    assert data["options"][0]["last_price_move_at"] == last_move.created_at.isoformat()

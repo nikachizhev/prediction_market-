@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import asyncio
 from django.conf import settings
 from django.db import connections
-from django.db.models import Count, Max, Q
+from django.db.models import Count, F, Max, Q
 from django.utils import timezone
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -27,16 +27,24 @@ def summary(market):
         "title": market.title,
         "status": market.display_state,
         "resolution_state": market.resolution_state,
+        "resolves_at": market.resolves_at.isoformat() if market.resolves_at else None,
         "closes_at": market.deadline.isoformat() if market.deadline else None,
         "url": market_link(None, market) if settings.TELEGRAM_BOT_USERNAME else
         f"{settings.SITE_URL.rstrip('/')}/app/market/{market.pk}",
     }
 
 
+def recent_activity(trades, now):
+    recent = trades.filter(created_at__gt=now - timedelta(days=1), created_at__lte=now)
+    return recent.aggregate(trade_count_24h=Count("pk"),
+                            active_participant_count_24h=Count("trader_id", distinct=True))
+
+
 def snapshot(market, now):
     trades = market.trades.all()
     activity = trades.aggregate(participant_count=Count("trader_id", distinct=True), last_trade_at=Max("created_at"))
     cutoff = now - timedelta(days=1)
+    last_move = trades.exclude(prob_before=F("prob_after")).aggregate(latest=Max("created_at"))["latest"]
     if market.created_at <= cutoff:
         past = trades.filter(created_at__lte=cutoff).order_by("-created_at", "-pk")
         previous = past.values_list("prob_after", flat=True).first()
@@ -45,6 +53,8 @@ def snapshot(market, now):
     else:
         previous = None
     return {
+        **recent_activity(trades, now),
+        "last_price_move_at": last_move.isoformat() if last_move else None,
         "probability_yes": round(market.prob, 6),
         "change_24h_percentage_points": round(100 * (market.prob - previous), 2) if previous is not None else None,
         "participant_count": activity["participant_count"],
@@ -86,11 +96,33 @@ def _get(market_id):
             options = public_markets().filter(parent=market).order_by("pk")
             data["options"] = [{"market_id": option.pk, "label": option.option_label or option.title,
                                 **snapshot(option, now)} for option in options]
-            data["participant_count"] = Trade.objects.filter(question__in=options).aggregate(
+            trades = Trade.objects.filter(question__in=options)
+            data.update(recent_activity(trades, now))
+            data["participant_count"] = trades.aggregate(
                 total=Count("trader_id", distinct=True))["total"]
         else:
             data.update(snapshot(market, now))
         return {"market": data}
+    finally:
+        connections.close_all()
+
+
+def _list_deadlines(category, hours, limit):
+    try:
+        now = timezone.now()
+        markets = public_markets().filter(parent=None)
+        if category:
+            markets = markets.filter(category=category)
+        closing = markets.filter(status=Question.Status.OPEN, deadline__gt=now,
+                                 deadline__lte=now + timedelta(hours=hours))
+        awaiting = markets.filter(
+            Q(status=Question.Status.CLOSED) | Q(status=Question.Status.OPEN, deadline__lte=now)
+        ).order_by(F("resolves_at").asc(nulls_last=True), "pk")
+        return {
+            "as_of": now.isoformat(),
+            "closing_soon": [summary(market) for market in closing.order_by("deadline", "pk")[:limit]],
+            "awaiting_resolution": [summary(market) for market in awaiting[:limit]],
+        }
     finally:
         connections.close_all()
 
@@ -139,5 +171,14 @@ def build_server():
     ) -> dict[str, object]:
         """Rank active public markets and options by absolute price change over 24 hours."""
         return await asyncio.to_thread(list_movers, category.strip(), min_trades, limit)
+
+    @server.tool(annotations=readonly)
+    async def list_market_deadlines(
+        category: Annotated[str, Field(max_length=20)] = "",
+        hours: Annotated[int, Field(ge=1, le=168)] = 24,
+        limit: Annotated[int, Field(ge=1, le=20)] = 10,
+    ) -> dict[str, object]:
+        """List public markets closing within hours and markets already awaiting a final result."""
+        return await asyncio.to_thread(_list_deadlines, category.strip(), hours, limit)
 
     return server
