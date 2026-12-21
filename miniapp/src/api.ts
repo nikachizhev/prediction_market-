@@ -852,7 +852,8 @@ export const api = {
   news: (view: NewsView) => request<{ items: NewsItem[] }>('GET', withQuery('/news', { view })),
 
   markets: async (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) => {
-    const feed = await startupRequest<{ items: MarketCard[]; next_page: number | null }>(
+    // `total`: markets matching the filters; the feed shows search and topics from 100 (feedFilters.ts).
+    const feed = await startupRequest<{ items: MarketCard[]; next_page: number | null; total?: number }>(
       'GET', withQuery('/markets', params), 'Сервер не ответил за 15 секунд.',
     );
     if (!Array.isArray(feed?.items)) throw new ApiError(0, 'Сервер не вернул список рынков.');

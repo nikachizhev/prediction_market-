@@ -1,7 +1,7 @@
 // «Мои» from docs/mockups/Mine.dc.html: positions, watched markets, markets I created.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, ApiError, type MarketCard, type MineResponse, type Side } from '../api';
+import { api, ApiError, type ChatSpace, type MarketCard, type MineResponse, type Side } from '../api';
 import { ChatTag } from '../components/ChatTag';
 import { useSell } from '../components/SellSheet';
 import { CardSkeleton } from '../components/Skeleton';
@@ -17,6 +17,9 @@ type Tab = 'positions' | 'watch' | 'created' | 'challenges';
 type LoadState = 'loading' | 'ready' | 'error';
 type Held = MineResponse['positions'][number];
 
+// «Мои чаты» (moved here from the feed) survive switching screens: no jump while the list reloads.
+let cachedChats: ChatSpace[] = [];
+
 export function MineScreen() {
   const [drafts, setDrafts] = useState<Awaited<ReturnType<typeof api.publicationDrafts>>['items']>([]);
   const [draftsError, setDraftsError] = useState(false);
@@ -27,6 +30,17 @@ export function MineScreen() {
   const [state, setState] = useState<LoadState>('loading');
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [chats, setChats] = useState<ChatSpace[]>(cachedChats);
+  useEffect(() => {
+    api
+      .chats()
+      .then((res) => {
+        const list = Array.isArray(res?.items) ? res.items : [];
+        cachedChats = list;
+        setChats(list);
+      })
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     let cancelled = false;
     api.publicationDrafts().then((result) => { if (!cancelled) { setDrafts(result.items); setDraftsError(false); } })
@@ -128,6 +142,14 @@ export function MineScreen() {
     <div className="screen mine">
       <header className="mine-header">
         <h1 className="mine-title">Мои</h1>
+        {chats.length > 0 && (
+          <nav aria-label="Мои чаты" className="feed-chats">
+            <span className="sub feed-chats-label">Мои чаты</span>
+            {chats.map((c) => (
+              <ChatTag key={c.code} chat={c} className="is-on-bg" />
+            ))}
+          </nav>
+        )}
         <div role="tablist" aria-label="Разделы" className="mine-tabs">
           {tabs.map((t) => (
             <button

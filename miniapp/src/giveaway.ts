@@ -42,6 +42,30 @@ export function missingToPlay(state: GiveawayState): string | null {
   return `До участия: ещё ${parts.join(' и ')}`;
 }
 
+/** The prize the feed strip leads with (decided 21.12.2026); the draw order stays as the server sends it. */
+export const STRIP_PRIZE = 'GTA: San Andreas';
+
+/** «Розыгрыш GTA: San Andreas» — one line of the feed strip; the whole list is on the giveaway screen. */
+export function stripTitle(prizes: string[]): string {
+  const lead = prizes.includes(STRIP_PRIZE) ? STRIP_PRIZE : prizes[0];
+  return lead ? `Розыгрыш ${lead}` : 'Розыгрыш';
+}
+
+/** The strip's second line: my tickets, what is missing to take part, or the time left. */
+export function stripStatus(state: GiveawayState | null, left: string | null, drawAt: string): string {
+  if (!left) return `Приём билетов закрыт · жребий ${moscowDate(drawAt)}`;
+  if (state?.me.eligible) return `У тебя ${ticketsLabel(state.me.tickets)} · осталось ${left}`;
+  if (!state || state.me.plays) return `Осталось ${left}`;
+  // Short enough for one line on a phone; the screen spells it out (missingToPlay).
+  const forecasts = Math.max(0, state.rules.min_forecasts - state.me.forecasts);
+  const markets = Math.max(0, state.rules.min_markets - state.me.markets);
+  const parts = [
+    forecasts > 0 && pluralize(forecasts, 'прогноз', 'прогноза', 'прогнозов'),
+    markets > 0 && pluralize(markets, 'рынок', 'рынка', 'рынков'),
+  ].filter(Boolean);
+  return parts.length ? `До участия: ${parts.join(', ')}` : `Осталось ${left}`;
+}
+
 export interface TicketRow {
   label: string;
   progress: string;

@@ -2,6 +2,8 @@
 
 Живой кликабельный прототип: https://claude.ai/artifact/GwjrvnHnsKvZtbZavrxzLT (утверждён 25.10.2026).
 
+Упрощение интерфейса — лента без лишних фильтров, рейтинг, окно ставки и карта переходов с ленты: https://claude.ai/artifact/RZj28qBTzo2pMKrveS3RfE (лента по варианту A утверждена 21.12.2026; рейтинг и окно ставки — предложения).
+
 Анимация графиков (рисование слева направо, пульс точки на конце, каскад в ленте, тайминги): https://claude.ai/artifact/PT56iqMoMnE9BqE9jc4Kbt (утверждена 27.10.2026: кольцо, пульс везде, процент бежит за линией, 1,1 с). В коде — `miniapp/src/components/LiveLine.tsx`.
 
 Как создатель узнаёт про итог (разрешение писать перед публикацией, экран «Рынок опубликован» с тремя шагами, сообщение бота после создания): https://claude.ai/artifact/3hNHgfgKXizSjcUfqh4e4c (утверждён 28.10.2026). В коде — `miniapp/src/screens/Created.tsx`, `announce_created` в `market/bot_resolution.py`.
