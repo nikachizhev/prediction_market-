@@ -18,3 +18,5 @@ staticfiles/
 # Mini App frontend
 miniapp/node_modules
 miniapp/dist/
+miniapp/test-results/
+miniapp/playwright-report/

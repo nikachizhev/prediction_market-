@@ -1,0 +1,1493 @@
+{
+ "capturedAt": "2026-12-21T13:21:29.717Z",
+ "meta": {
+  "market": 6,
+  "trader": 10
+ },
+ "responses": {
+  "GET /categories": {
+   "status": 200,
+   "body": [
+    {
+     "slug": "games",
+     "label": "Игры"
+    },
+    {
+     "slug": "study",
+     "label": "Учёба"
+    },
+    {
+     "slug": "tech",
+     "label": "Технологии"
+    },
+    {
+     "slug": "sport",
+     "label": "Спорт"
+    },
+    {
+     "slug": "fun",
+     "label": "Фан"
+    }
+   ]
+  },
+  "GET /challenges": {
+   "status": 200,
+   "body": {
+    "challenges": [],
+    "limits": {
+     "min_stake": "10.00",
+     "max_stake": "185.00",
+     "fee": "0.02",
+     "min_hours": 1,
+     "max_days": 30,
+     "accept_hours": 24
+    }
+   }
+  },
+  "GET /chats": {
+   "status": 200,
+   "body": {
+    "items": []
+   }
+  },
+  "GET /giveaway": {
+   "status": 200,
+   "body": {
+    "starts_at": "2026-12-18T00:00:00+03:00",
+    "ends_at": "2026-12-30T23:59:59+03:00",
+    "draw_at": "2026-12-31T18:00:00+03:00",
+    "prizes": [
+     "iPhone SE",
+     "GTA: San Andreas",
+     "Motorola RAZR V3"
+    ],
+    "collecting": true,
+    "organizer": "команда проекта «Рынок прогнозов»",
+    "prizes_note": "iPhone SE — первого поколения (2016), б/у в рабочем состоянии; GTA: San Andreas — на диске для PC; Motorola RAZR V3 — раскладушка, б/у в рабочем состоянии.",
+    "rules": {
+     "min_stake": "10.00",
+     "min_forecasts": 5,
+     "min_markets": 3,
+     "friend_tickets": 2,
+     "friends_cap": 10,
+     "market_tickets": 2,
+     "markets_cap": 3,
+     "market_participants": 5,
+     "day_tickets": 1,
+     "days_cap": 7
+    },
+    "me": {
+     "plays": false,
+     "eligible": false,
+     "excluded": false,
+     "forecasts": 2,
+     "markets": 2,
+     "days": 1,
+     "friends": 0,
+     "big_markets": 0,
+     "tickets": 0,
+     "parts": {
+      "friends": 0,
+      "markets": 0,
+      "days": 0
+     }
+    },
+    "participants": 8,
+    "tickets_total": 29
+   }
+  },
+  "GET /markets?sort=recommended&page=1": {
+   "status": 200,
+   "body": {
+    "items": [
+     {
+      "id": 4,
+      "title": "Нейросеть наберёт 100 баллов на ЕГЭ по профильной математике в 2027 году?",
+      "category": "tech",
+      "prob": 0.4627,
+      "change_24h": -33.5,
+      "spark": [
+       0.7232,
+       0.7232,
+       0.5146,
+       0.8668,
+       0.9773,
+       0.7975,
+       0.4627
+      ],
+      "participants": 7,
+      "volume": "930.00",
+      "closes_at": "2027-07-09T13:21:07.493019+00:00",
+      "resolves_at": "2027-07-10T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Популярно сейчас"
+     },
+     {
+      "id": 6,
+      "title": "Будет ли в столовой новая пицца до ноября?",
+      "category": "study",
+      "prob": 0.4694,
+      "change_24h": 28.1,
+      "spark": [
+       0.1572,
+       0.7839,
+       0.8114,
+       0.0763,
+       0.2469,
+       0.188,
+       0.4694
+      ],
+      "participants": 6,
+      "volume": "1200.00",
+      "closes_at": "2026-12-26T13:21:07.493019+00:00",
+      "resolves_at": "2026-12-27T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Популярно сейчас"
+     },
+     {
+      "id": 1,
+      "title": "Выйдет ли GTA VI до конца 2026 года?",
+      "category": "games",
+      "prob": 0.1745,
+      "change_24h": -78.2,
+      "spark": [
+       0.5343,
+       0.7108,
+       0.8322,
+       0.4952,
+       0.7071,
+       0.9564,
+       0.1745
+      ],
+      "participants": 6,
+      "volume": "1100.00",
+      "closes_at": "2027-02-19T13:21:07.493019+00:00",
+      "resolves_at": "2027-02-20T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Популярно сейчас"
+     },
+     {
+      "id": 7,
+      "title": "Пройдёт ли хакатон без ночёвки в универе?",
+      "category": "tech",
+      "prob": 0.8808,
+      "change_24h": 26,
+      "spark": [
+       0.6503,
+       0.7017,
+       0.7751,
+       0.6765,
+       0.4674,
+       0.621,
+       0.8808
+      ],
+      "participants": 7,
+      "volume": "950.00",
+      "closes_at": "2026-12-23T13:21:07.493019+00:00",
+      "resolves_at": "2026-12-24T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Популярно сейчас"
+     },
+     {
+      "id": 2,
+      "title": "Сдадим матан всей группой без пересдач?",
+      "category": "study",
+      "prob": 0.2717,
+      "change_24h": -8.5,
+      "spark": [
+       0.2878,
+       0.1037,
+       0.4401,
+       0.2111,
+       0.3114,
+       0.3567,
+       0.2717
+      ],
+      "participants": 6,
+      "volume": "830.00",
+      "closes_at": "2027-01-02T13:21:07.493019+00:00",
+      "resolves_at": "2027-01-03T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Популярно сейчас"
+     },
+     {
+      "id": 5,
+      "title": "Спартак попадёт в тройку РПЛ по итогам сезона?",
+      "category": "sport",
+      "prob": 0.2649,
+      "change_24h": 18.2,
+      "spark": [
+       0.697,
+       0.5682,
+       0.5617,
+       0.8382,
+       0.2149,
+       0.0829,
+       0.2649
+      ],
+      "participants": 9,
+      "volume": "1390.00",
+      "closes_at": "2027-05-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-05-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": "yes",
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Вы уже делали прогноз"
+     },
+     {
+      "id": 3,
+      "title": "Наберёт ли видео с посвята 10 тысяч просмотров до 1 декабря?",
+      "category": "fun",
+      "prob": 0.2397,
+      "change_24h": -42.6,
+      "spark": [
+       0.8882,
+       0.9394,
+       0.9732,
+       0.6925,
+       0.6925,
+       0.6659,
+       0.2397
+      ],
+      "participants": 8,
+      "volume": "890.00",
+      "closes_at": "2027-01-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-01-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": "no",
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "recommendation_reason": "Вы уже делали прогноз"
+     }
+    ],
+    "next_page": null,
+    "total": 7
+   }
+  },
+  "GET /markets/6": {
+   "status": 200,
+   "body": {
+    "id": 6,
+    "title": "Будет ли в столовой новая пицца до ноября?",
+    "category": "study",
+    "prob": 0.4694,
+    "change_24h": 28.1,
+    "spark": [
+     0.1572,
+     0.7839,
+     0.8114,
+     0.0763,
+     0.2469,
+     0.188,
+     0.4694
+    ],
+    "participants": 6,
+    "volume": "1200.00",
+    "closes_at": "2026-12-26T13:21:07.493019+00:00",
+    "resolves_at": "2026-12-27T01:21:07.493019+00:00",
+    "status": "open",
+    "outcome": null,
+    "starred": false,
+    "my_side": null,
+    "chat": null,
+    "created_at": "2026-12-13T13:21:07.493019+00:00",
+    "b": 144,
+    "criteria": "Пицца появится в меню хотя бы на один день.",
+    "author": {
+     "display_name": "Бобёр",
+     "photo_url": null,
+     "resolved": 0,
+     "disputes_lost": 0,
+     "resolved_by_participants": 0,
+     "resolved_by_ai": 0,
+     "frame": null
+    },
+    "is_creator": false,
+    "can_trade": true,
+    "trade_block": null,
+    "max_amount": "185.00",
+    "my_position": null,
+    "trades": [
+     {
+      "side": "yes",
+      "amount": "50.00",
+      "prob_before": 0.2543,
+      "prob_after": 0.4694,
+      "at": "2026-12-21T06:16:51.314967+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "10.00",
+      "prob_before": 0.2722,
+      "prob_after": 0.2543,
+      "at": "2026-12-21T00:46:43.642051+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "120.00",
+      "prob_before": 0.6159,
+      "prob_after": 0.2722,
+      "at": "2026-12-20T22:41:56.592311+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "30.00",
+      "prob_before": 0.5289,
+      "prob_after": 0.6159,
+      "at": "2026-12-20T21:25:50.072643+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "80.00",
+      "prob_before": 0.188,
+      "prob_after": 0.5289,
+      "at": "2026-12-20T16:43:38.193542+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "20.00",
+      "prob_before": 0.2155,
+      "prob_after": 0.188,
+      "at": "2026-12-20T11:32:56.727944+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "20.00",
+      "prob_before": 0.2469,
+      "prob_after": 0.2155,
+      "at": "2026-12-20T07:03:44.401892+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "30.00",
+      "prob_before": 0.0763,
+      "prob_after": 0.2469,
+      "at": "2026-12-19T05:53:46.953065+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "50.00",
+      "prob_before": 0.1072,
+      "prob_after": 0.0763,
+      "at": "2026-12-18T07:48:11.381347+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "50.00",
+      "prob_before": 0.1507,
+      "prob_after": 0.1072,
+      "at": "2026-12-18T06:27:12.279417+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "50.00",
+      "prob_before": 0.2117,
+      "prob_after": 0.1507,
+      "at": "2026-12-18T04:13:42.901092+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "10.00",
+      "prob_before": 0.1562,
+      "prob_after": 0.2117,
+      "at": "2026-12-18T03:23:39.932767+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "120.00",
+      "prob_before": 0.3535,
+      "prob_after": 0.1562,
+      "at": "2026-12-18T02:46:04.686446+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "80.00",
+      "prob_before": 0.6094,
+      "prob_after": 0.3535,
+      "at": "2026-12-18T01:54:32.120986+00:00",
+      "sell": false
+     },
+     {
+      "side": "no",
+      "amount": "50.00",
+      "prob_before": 0.8564,
+      "prob_after": 0.6094,
+      "at": "2026-12-17T23:25:26.690450+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "10.00",
+      "prob_before": 0.8463,
+      "prob_after": 0.8564,
+      "at": "2026-12-17T22:27:27.660308+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "30.00",
+      "prob_before": 0.8114,
+      "prob_after": 0.8463,
+      "at": "2026-12-17T21:28:47.658618+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "20.00",
+      "prob_before": 0.7839,
+      "prob_after": 0.8114,
+      "at": "2026-12-17T07:17:25.389807+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "120.00",
+      "prob_before": 0.5111,
+      "prob_after": 0.7839,
+      "at": "2026-12-16T12:27:17.328651+00:00",
+      "sell": false
+     },
+     {
+      "side": "yes",
+      "amount": "80.00",
+      "prob_before": 0.1572,
+      "prob_after": 0.5111,
+      "at": "2026-12-15T20:48:42.257412+00:00",
+      "sell": false
+     }
+    ],
+    "resolution": null,
+    "top_moves": [
+     {
+      "at": "2026-12-15T20:48:42.257412+00:00",
+      "from": 0.1572,
+      "to": 0.5111
+     },
+     {
+      "at": "2026-12-20T22:41:56.592311+00:00",
+      "from": 0.6159,
+      "to": 0.2722
+     },
+     {
+      "at": "2026-12-20T16:43:38.193542+00:00",
+      "from": 0.188,
+      "to": 0.5289
+     }
+    ],
+    "notify_level": "none",
+    "can_brag": false
+   }
+  },
+  "GET /markets/6/history?period=w": {
+   "status": 200,
+   "body": {
+    "points": [
+     {
+      "t": "2026-12-14T13:21:36.931251+00:00",
+      "p": 0.2901
+     },
+     {
+      "t": "2026-12-15T07:55:53.199489+00:00",
+      "p": 0.1683
+     },
+     {
+      "t": "2026-12-15T08:57:18.786251+00:00",
+      "p": 0.1572
+     },
+     {
+      "t": "2026-12-15T20:48:42.257412+00:00",
+      "p": 0.5111
+     },
+     {
+      "t": "2026-12-16T12:27:17.328651+00:00",
+      "p": 0.7839
+     },
+     {
+      "t": "2026-12-17T07:17:25.389807+00:00",
+      "p": 0.8114
+     },
+     {
+      "t": "2026-12-17T21:28:47.658618+00:00",
+      "p": 0.8463
+     },
+     {
+      "t": "2026-12-17T22:27:27.660308+00:00",
+      "p": 0.8564
+     },
+     {
+      "t": "2026-12-17T23:25:26.690450+00:00",
+      "p": 0.6094
+     },
+     {
+      "t": "2026-12-18T01:54:32.120986+00:00",
+      "p": 0.3535
+     },
+     {
+      "t": "2026-12-18T02:46:04.686446+00:00",
+      "p": 0.1562
+     },
+     {
+      "t": "2026-12-18T03:23:39.932767+00:00",
+      "p": 0.2117
+     },
+     {
+      "t": "2026-12-18T04:13:42.901092+00:00",
+      "p": 0.1507
+     },
+     {
+      "t": "2026-12-18T06:27:12.279417+00:00",
+      "p": 0.1072
+     },
+     {
+      "t": "2026-12-18T07:48:11.381347+00:00",
+      "p": 0.0763
+     },
+     {
+      "t": "2026-12-19T05:53:46.953065+00:00",
+      "p": 0.2469
+     },
+     {
+      "t": "2026-12-20T07:03:44.401892+00:00",
+      "p": 0.2155
+     },
+     {
+      "t": "2026-12-20T11:32:56.727944+00:00",
+      "p": 0.188
+     },
+     {
+      "t": "2026-12-20T16:43:38.193542+00:00",
+      "p": 0.5289
+     },
+     {
+      "t": "2026-12-20T21:25:50.072643+00:00",
+      "p": 0.6159
+     },
+     {
+      "t": "2026-12-20T22:41:56.592311+00:00",
+      "p": 0.2722
+     },
+     {
+      "t": "2026-12-21T00:46:43.642051+00:00",
+      "p": 0.2543
+     },
+     {
+      "t": "2026-12-21T06:16:51.314967+00:00",
+      "p": 0.4694
+     },
+     {
+      "t": "2026-12-21T13:21:36.931251+00:00",
+      "p": 0.4694
+     }
+    ]
+   }
+  },
+  "GET /mine": {
+   "status": 200,
+   "body": {
+    "positions": [
+     {
+      "id": 3,
+      "title": "Наберёт ли видео с посвята 10 тысяч просмотров до 1 декабря?",
+      "category": "fun",
+      "prob": 0.2397,
+      "change_24h": -42.6,
+      "spark": [
+       0.8882,
+       0.9394,
+       0.9732,
+       0.6925,
+       0.6925,
+       0.6659,
+       0.2397
+      ],
+      "participants": 8,
+      "volume": "890.00",
+      "closes_at": "2027-01-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-01-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "position": {
+       "yes_shares": "0.000000",
+       "no_shares": "40.067469",
+       "spent": "30.00",
+       "value": "30.46",
+       "payout_if_yes": "0.00",
+       "payout_if_no": "40.06"
+      }
+     },
+     {
+      "id": 5,
+      "title": "Спартак попадёт в тройку РПЛ по итогам сезона?",
+      "category": "sport",
+      "prob": 0.2649,
+      "change_24h": 18.2,
+      "spark": [
+       0.697,
+       0.5682,
+       0.5617,
+       0.8382,
+       0.2149,
+       0.0829,
+       0.2649
+      ],
+      "participants": 9,
+      "volume": "1390.00",
+      "closes_at": "2027-05-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-05-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144,
+      "position": {
+       "yes_shares": "254.608596",
+       "no_shares": "0.000000",
+       "spent": "50.00",
+       "value": "67.44",
+       "payout_if_yes": "254.60",
+       "payout_if_no": "0.00"
+      }
+     }
+    ],
+    "watched": [
+     {
+      "id": 3,
+      "title": "Наберёт ли видео с посвята 10 тысяч просмотров до 1 декабря?",
+      "category": "fun",
+      "prob": 0.2397,
+      "change_24h": -42.6,
+      "spark": [
+       0.8882,
+       0.9394,
+       0.9732,
+       0.6925,
+       0.6925,
+       0.6659,
+       0.2397
+      ],
+      "participants": 8,
+      "volume": "890.00",
+      "closes_at": "2027-01-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-01-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144
+     },
+     {
+      "id": 5,
+      "title": "Спартак попадёт в тройку РПЛ по итогам сезона?",
+      "category": "sport",
+      "prob": 0.2649,
+      "change_24h": 18.2,
+      "spark": [
+       0.697,
+       0.5682,
+       0.5617,
+       0.8382,
+       0.2149,
+       0.0829,
+       0.2649
+      ],
+      "participants": 9,
+      "volume": "1390.00",
+      "closes_at": "2027-05-20T13:21:07.493019+00:00",
+      "resolves_at": "2027-05-21T01:21:07.493019+00:00",
+      "status": "open",
+      "outcome": null,
+      "starred": false,
+      "my_side": null,
+      "chat": null,
+      "created_at": "2026-12-13T13:21:07.493019+00:00",
+      "b": 144
+     }
+    ],
+    "created": []
+   }
+  },
+  "GET /news?view=active": {
+   "status": 200,
+   "body": {
+    "items": []
+   }
+  },
+  "GET /notifications?filter=all": {
+   "status": 200,
+   "body": {
+    "items": [],
+    "unread": 0
+   }
+  },
+  "GET /profile": {
+   "status": 200,
+   "body": {
+    "me": {
+     "id": 9,
+     "name": "Тест",
+     "pseudonym": "Сурикат 777",
+     "show_real_name": false,
+     "display_name": "Сурикат 777",
+     "photo_url": null,
+     "balance": "925.00",
+     "onboarded": true,
+     "interests": [],
+     "referral_link": "https://t.me//app?startapp=ref_hE5F1TVd",
+     "referred_by": null,
+     "invested": {
+      "3": "30.00",
+      "5": "50.00"
+     },
+     "limits": {
+      "max_trade": "200.00",
+      "market_cap": "500.00",
+      "fee_rate": 0.02,
+      "creation_cost": "100.00",
+      "dispute_cost": "20.00",
+      "b": 144,
+      "trade_limit_share": 0.2
+     },
+     "notify": {
+      "results": true,
+      "moves": true,
+      "closing": true,
+      "referral": true,
+      "creator": true,
+      "badges": true
+     },
+     "notify_quiet": false,
+     "unread_notifications": 0,
+     "assist": {
+      "enabled": false,
+      "left": 20
+     },
+     "streak": {
+      "days": 1,
+      "tomorrow": "10.00"
+     },
+     "frame": null,
+     "badges": [],
+     "contest": null,
+     "giveaway": {
+      "starts_at": "2026-12-18T00:00:00+03:00",
+      "ends_at": "2026-12-30T23:59:59+03:00",
+      "draw_at": "2026-12-31T18:00:00+03:00",
+      "prizes": [
+       "iPhone SE",
+       "GTA: San Andreas",
+       "Motorola RAZR V3"
+      ]
+     }
+    },
+    "stats": {
+     "profit": "17.91",
+     "accuracy": null,
+     "correct": 0,
+     "evaluated": 0,
+     "rank": 9,
+     "predictions": 2,
+     "markets_created": 0,
+     "disputes_lost": 0
+    },
+    "streak": {
+     "days": 1,
+     "tomorrow": "10.00"
+    },
+    "badges": [
+     {
+      "kind": "first",
+      "title": "Первая кровь",
+      "hint": "первый верный прогноз от 10 монет",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "prophet",
+      "title": "Пророк",
+      "hint": "0 из 5 верных подряд",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "against",
+      "title": "Против толпы",
+      "hint": "угадай при шансе ниже 20%, от 10 монет",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "judge",
+      "title": "Честный судья",
+      "hint": "0 из 10 рынков",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "leader",
+      "title": "Заводила",
+      "hint": "0 из 10 участников",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "duel",
+      "title": "Дуэлянт",
+      "hint": "0 из 5 побед в вызовах",
+      "earned": false,
+      "awarded_at": null
+     },
+     {
+      "kind": "optimist",
+      "title": "Оптимист",
+      "hint": "0 из 5 мимо подряд",
+      "earned": false,
+      "awarded_at": null
+     }
+    ],
+    "joined_at": "2026-12-21T13:21:29.766777+00:00",
+    "invited": 0,
+    "referral": {
+     "invited": 0,
+     "rewarded": 0,
+     "earned": "0.00",
+     "reward": "300.00",
+     "predictions_needed": 2
+    },
+    "calibration": [],
+    "best_prediction": null,
+    "best_predictions": [],
+    "categories": [],
+    "balance_history": [
+     {
+      "t": "2026-12-21T13:21:29.781758+00:00",
+      "balance": "1000.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.374147+00:00",
+      "balance": "950.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.391178+00:00",
+      "balance": "955.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.676585+00:00",
+      "balance": "925.00"
+     }
+    ],
+    "ledger": [
+     {
+      "kind": "buy",
+      "label": "Прогноз",
+      "amount": "-30.00",
+      "at": "2026-12-21T13:21:30.676585+00:00",
+      "market": {
+       "id": 3,
+       "title": "Наберёт ли видео с посвята 10 тысяч просмотров до 1 декабря?"
+      }
+     },
+     {
+      "kind": "forecast",
+      "label": "Бонус за прогноз",
+      "amount": "5.00",
+      "at": "2026-12-21T13:21:30.391178+00:00",
+      "market": null
+     },
+     {
+      "kind": "buy",
+      "label": "Прогноз",
+      "amount": "-50.00",
+      "at": "2026-12-21T13:21:30.374147+00:00",
+      "market": {
+       "id": 5,
+       "title": "Спартак попадёт в тройку РПЛ по итогам сезона?"
+      }
+     },
+     {
+      "kind": "starter",
+      "label": "Стартовый пакет",
+      "amount": "1000.00",
+      "at": "2026-12-21T13:21:29.781758+00:00",
+      "market": null
+     }
+    ]
+   }
+  },
+  "GET /profile/history?period=m": {
+   "status": 200,
+   "body": {
+    "points": [
+     {
+      "t": "2026-12-21T13:21:29.766777+00:00",
+      "balance": "1000.00",
+      "profit": "0.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.374147+00:00",
+      "balance": "950.00",
+      "profit": "0.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.391178+00:00",
+      "balance": "955.00",
+      "profit": "0.00"
+     },
+     {
+      "t": "2026-12-21T13:21:30.676585+00:00",
+      "balance": "925.00",
+      "profit": "0.00"
+     },
+     {
+      "t": "2026-12-21T13:21:46.794832+00:00",
+      "balance": "925.00",
+      "profit": "0.00"
+     }
+    ]
+   }
+  },
+  "GET /publication-drafts": {
+   "status": 200,
+   "body": {
+    "items": []
+   }
+  },
+  "GET /rating?scope=all&by=profit&period=all": {
+   "status": 200,
+   "body": {
+    "items": [
+     {
+      "rank": 1,
+      "value": "4372.36",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "4372.36",
+      "frame": null,
+      "id": 5,
+      "display_name": "Ласточка",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 2,
+      "value": "4101.53",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "4101.53",
+      "frame": null,
+      "id": 1,
+      "display_name": "Лиса",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 3,
+      "value": "4078.59",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "4078.59",
+      "frame": null,
+      "id": 2,
+      "display_name": "Барсук",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 4,
+      "value": "4050.15",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "4050.15",
+      "frame": null,
+      "id": 7,
+      "display_name": "Выдра",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 5,
+      "value": "4009.79",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "4009.79",
+      "frame": null,
+      "id": 4,
+      "display_name": "Енот",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 6,
+      "value": "3959.64",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "3959.64",
+      "frame": null,
+      "id": 3,
+      "display_name": "Сова",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 7,
+      "value": "3805.51",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "3805.51",
+      "frame": null,
+      "id": 8,
+      "display_name": "Коала",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 8,
+      "value": "3590.94",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "3590.94",
+      "frame": null,
+      "id": 6,
+      "display_name": "Бобёр",
+      "photo_url": null,
+      "is_me": false
+     },
+     {
+      "rank": 9,
+      "value": "17.91",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "17.91",
+      "frame": null,
+      "id": 9,
+      "display_name": "Сурикат 777",
+      "photo_url": null,
+      "is_me": true
+     },
+     {
+      "rank": 10,
+      "value": "1.48",
+      "predictions": 0,
+      "accuracy": null,
+      "profit": "1.48",
+      "frame": null,
+      "id": 10,
+      "display_name": "Барсук 778",
+      "photo_url": null,
+      "is_me": false
+     }
+    ],
+    "me": {
+     "rank": 9,
+     "value": "17.91",
+     "predictions": 0,
+     "accuracy": null,
+     "profit": "17.91",
+     "frame": null
+    },
+    "min_resolved": 20,
+    "week_ends_in_days": 6,
+    "honor": {
+     "week_start": "2026-12-14",
+     "places": []
+    }
+   }
+  },
+  "GET /social/markets/6": {
+   "status": 200,
+   "body": {
+    "people": [],
+    "queued": null,
+    "mine": []
+   }
+  },
+  "GET /social/people/10": {
+   "status": 200,
+   "body": {
+    "state": "none",
+    "profit": "0.00",
+    "correct": 0,
+    "count": 0,
+    "created": []
+   }
+  },
+  "GET /templates": {
+   "status": 200,
+   "body": [
+    {
+     "id": "release",
+     "category": "games",
+     "text": "Выйдет ли {game} до {date}?",
+     "criteria": "ДА — если {game} официально выйдет до {date}: релиз в магазине или у издателя.\nНЕТ — если к этой дате релиза не будет; ранний доступ и бета не считаются.\nЧем подтвердить: ссылка на страницу игры.\nЕсли игру отменят — итог НЕТ.",
+     "blanks": [
+      {
+       "key": "game",
+       "label": "Игра",
+       "type": "text",
+       "placeholder": "название игры",
+       "hint": "[игра]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "rank",
+     "category": "games",
+     "text": "Возьму ли я {rank} в {game} до {date}?",
+     "criteria": "ДА — если до {date} я возьму {rank} в {game}.\nНЕТ — если к этой дате не возьму.\nЧем подтвердить: скриншот профиля с рангом и датой.",
+     "blanks": [
+      {
+       "key": "rank",
+       "label": "Что возьмёшь",
+       "type": "text",
+       "placeholder": "Легенду",
+       "hint": "[ранг]"
+      },
+      {
+       "key": "game",
+       "label": "Игра",
+       "type": "text",
+       "placeholder": "название игры",
+       "hint": "[игра]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "exam",
+     "category": "study",
+     "text": "Сдам ли {subject} на 4 или 5 до {date}?",
+     "criteria": "ДА — если до {date} в зачётке по предмету «{subject}» стоит 4 или 5.\nНЕТ — если стоит 3 или ниже, незачёт или экзамен не сдан к этой дате.\nЧем подтвердить: скриншот зачётки или ведомости.\nЕсли экзамен перенесут — ждём новой даты, но не дольше месяца.",
+     "blanks": [
+      {
+       "key": "subject",
+       "label": "Предмет",
+       "type": "text",
+       "placeholder": "матанализ",
+       "hint": "[предмет]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "classes",
+     "category": "study",
+     "text": "Отменят ли пары {date}?",
+     "criteria": "ДА — если {date} отменят все пары группы: объявление в чате группы или на сайте вуза.\nНЕТ — если хотя бы одна пара пройдёт по расписанию.\nЧем подтвердить: скриншот объявления или расписания.",
+     "blanks": [
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "show",
+     "category": "tech",
+     "text": "Покажут ли {product} на презентации {date}?",
+     "criteria": "ДА — если {product} официально покажут на презентации {date}.\nНЕТ — если не покажут или покажут только тизер.\nЧем подтвердить: ссылка на запись презентации или новость компании.\nЕсли презентацию перенесут — рынок отменяется.",
+     "blanks": [
+      {
+       "key": "product",
+       "label": "Что покажут",
+       "type": "text",
+       "placeholder": "новый телефон",
+       "hint": "[что]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "update",
+     "category": "tech",
+     "text": "Выйдет ли обновление {app} до {date}?",
+     "criteria": "ДА — если до {date} выйдет обновление {app}: новая версия в магазине или на сайте.\nНЕТ — если к этой дате обновления не будет.\nЧем подтвердить: скриншот страницы с номером версии и датой.",
+     "blanks": [
+      {
+       "key": "app",
+       "label": "Чего",
+       "type": "text",
+       "placeholder": "нашего бота",
+       "hint": "[чего]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "win",
+     "category": "sport",
+     "text": "Победит ли {team} в матче {date}?",
+     "criteria": "ДА — если {team} победит в матче {date} по официальному протоколу, с учётом овертайма и серии пенальти.\nНЕТ — если ничья или поражение.\nЧем подтвердить: скриншот результата матча.\nЕсли матч перенесут или отменят — рынок отменяется.",
+     "blanks": [
+      {
+       "key": "team",
+       "label": "Команда",
+       "type": "text",
+       "placeholder": "сборная вуза",
+       "hint": "[команда]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "goal",
+     "category": "sport",
+     "text": "Забьёт ли {player} в матче {date}?",
+     "criteria": "ДА — если {player} забьёт хотя бы один гол в матче {date}; серия пенальти не считается.\nНЕТ — если не забьёт или не выйдет на поле.\nЧем подтвердить: скриншот протокола матча.\nЕсли матч перенесут или отменят — рынок отменяется.",
+     "blanks": [
+      {
+       "key": "player",
+       "label": "Кто",
+       "type": "text",
+       "placeholder": "наш капитан",
+       "hint": "[игрок]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "views",
+     "category": "fun",
+     "text": "Наберёт ли {video} {num} просмотров до {date}?",
+     "criteria": "ДА — если до {date} у видео «{video}» будет {num} просмотров или больше.\nНЕТ — если меньше.\nЧем подтвердить: скриншот счётчика просмотров с датой.",
+     "blanks": [
+      {
+       "key": "video",
+       "label": "Видео",
+       "type": "text",
+       "placeholder": "наш клип",
+       "hint": "[видео]"
+      },
+      {
+       "key": "num",
+       "label": "Сколько просмотров",
+       "type": "number",
+       "placeholder": "10000",
+       "hint": "[N]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    },
+    {
+     "id": "finish",
+     "category": "fun",
+     "text": "Доделаем ли мы {what} до {date}?",
+     "criteria": "ДА — если до {date} работа «{what}» готова и показана всем.\nНЕТ — если к этой дате не готова.\nЧем подтвердить: ссылка или фото результата.",
+     "blanks": [
+      {
+       "key": "what",
+       "label": "Что",
+       "type": "text",
+       "placeholder": "курсовую",
+       "hint": "[что]"
+      },
+      {
+       "key": "date",
+       "label": "Когда",
+       "type": "date",
+       "placeholder": "",
+       "hint": "[дата]"
+      }
+     ]
+    }
+   ]
+  },
+  "GET /traders/10": {
+   "status": 200,
+   "body": {
+    "id": 10,
+    "display_name": "Барсук 778",
+    "photo_url": null,
+    "frame": null,
+    "badges": []
+   }
+  },
+  "POST /markets/6/quote": {
+   "status": 200,
+   "body": {
+    "side": "yes",
+    "amount": "100.00",
+    "fee": "2.00",
+    "cost": "100.00",
+    "shares": "161.860923",
+    "payout_if_win": "161.86",
+    "prob_before": 0.4694,
+    "prob_after": 0.7313,
+    "max_amount": "185.00"
+   }
+  },
+  "POST /session": {
+   "status": 200,
+   "body": {
+    "me": {
+     "id": 9,
+     "name": "Тест",
+     "pseudonym": "Сурикат 777",
+     "show_real_name": false,
+     "display_name": "Сурикат 777",
+     "photo_url": null,
+     "balance": "925.00",
+     "onboarded": true,
+     "interests": [],
+     "referral_link": "https://t.me//app?startapp=ref_hE5F1TVd",
+     "referred_by": null,
+     "invested": {
+      "3": "30.00",
+      "5": "50.00"
+     },
+     "limits": {
+      "max_trade": "200.00",
+      "market_cap": "500.00",
+      "fee_rate": 0.02,
+      "creation_cost": "100.00",
+      "dispute_cost": "20.00",
+      "b": 144,
+      "trade_limit_share": 0.2
+     },
+     "notify": {
+      "results": true,
+      "moves": true,
+      "closing": true,
+      "referral": true,
+      "creator": true,
+      "badges": true
+     },
+     "notify_quiet": false,
+     "unread_notifications": 0,
+     "assist": {
+      "enabled": false,
+      "left": 20
+     },
+     "streak": {
+      "days": 1,
+      "tomorrow": "10.00"
+     },
+     "frame": null,
+     "badges": [],
+     "contest": null,
+     "giveaway": {
+      "starts_at": "2026-12-18T00:00:00+03:00",
+      "ends_at": "2026-12-30T23:59:59+03:00",
+      "draw_at": "2026-12-31T18:00:00+03:00",
+      "prizes": [
+       "iPhone SE",
+       "GTA: San Andreas",
+       "Motorola RAZR V3"
+      ]
+     }
+    },
+    "new_account": false,
+    "granted": []
+   }
+  }
+ }
+}
