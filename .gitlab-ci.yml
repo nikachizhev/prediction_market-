@@ -143,6 +143,8 @@ backend:static:
     # As on the server (deploy/setup-server.sh): production settings.
     DJANGO_DEBUG: "0"
   script:
+    - export SITE_URL=https://ci.example.test
+    - export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
     - python manage.py collectstatic --noinput -v 0
   artifacts:
     name: "staticfiles-$CI_COMMIT_SHORT_SHA"
@@ -204,9 +206,9 @@ security:django:
   variables:
     DJANGO_DEBUG: "0"
     LEGACY_SITE_ENABLED: "0"
-  allow_failure:
-    exit_codes: [3]
   script:
     - python -m pip install -r requirements.txt
-    - python manage.py check --deploy --fail-level ERROR
-    - python manage.py check --deploy --fail-level WARNING > reports/security/django.txt 2>&1 || exit 3
+    - export SITE_URL=https://ci.example.test
+    - export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+    - python manage.py check --deploy --fail-level ERROR > reports/security/django.txt 2>&1
+    - python -m pytest --ds=config.test_settings -q market/tests/test_production_security.py

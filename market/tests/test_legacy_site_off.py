@@ -1,5 +1,6 @@
 """With LEGACY_SITE_ENABLED off only the product is served: Mini App, API, admin, media, metrics."""
 import importlib
+import secrets
 
 import pytest
 from django.test import override_settings
@@ -60,6 +61,8 @@ def test_root_leads_to_the_bot(client):
 def _reload_settings(monkeypatch, **env):
     from config import settings as module
 
+    monkeypatch.setenv("DJANGO_SECRET_KEY", secrets.token_urlsafe(50))
+    monkeypatch.setenv("SITE_URL", "https://example.test")
     for name in ("DJANGO_DEBUG", "LEGACY_SITE_ENABLED"):
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
