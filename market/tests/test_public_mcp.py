@@ -274,3 +274,22 @@ def test_compare_uses_same_cutoff_and_hides_non_public_ids():
     assert second["market"]["probability_yes"] is None
     assert third["market"] is None
     assert results[1].isError and results[2].isError
+
+
+def test_weekly_brief_is_discoverable_as_mcp_prompt():
+    async def run():
+        server = build_server()
+        async with create_connected_server_and_client_session(
+            server, read_timeout_seconds=timedelta(seconds=5)
+        ) as client:
+            prompts = await client.list_prompts()
+            assert [prompt.name for prompt in prompts.prompts] == ["weekly_market_brief"]
+            brief = await client.get_prompt("weekly_market_brief")
+            assert brief.messages[0].role == "user"
+            text = brief.messages[0].content.text
+            for tool in ("list_surprising_resolutions", "list_market_movers", "get_market",
+                         "get_market_history"):
+                assert tool in text
+            assert "24 часа" in text and "7 дней" in text
+            assert "resolution_source_url" in text
+    asyncio.run(run())
