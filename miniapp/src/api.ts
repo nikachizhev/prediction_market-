@@ -669,7 +669,7 @@ export async function fetchMarketEvidence(url: string, signal: AbortSignal): Pro
   return photo;
 }
 
-export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // The header lets API calls pass ngrok's free-tier browser warning during development; others ignore it.
   const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
   const initData = tg.initData;
@@ -681,6 +681,7 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     response = await fetch(`/api${path}`, {
       method,
       headers,
+      signal,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
@@ -696,6 +697,34 @@ export async function request<T>(method: string, path: string, body?: unknown): 
     throw new ApiError(response.status, error, data);
   }
   return data as T;
+}
+
+// Bound both response headers and JSON decoding. Never replay a mutation.
+async function startupRequest<T>(method: string, path: string, message: string, body?: unknown): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new ApiError(0, message));
+      controller.abort();
+    }, 15000);
+  });
+  try {
+    return await Promise.race([request<T>(method, path, body, controller.signal), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function openSession(startParam?: string): Promise<Session> {
+  const session = await startupRequest<Session>(
+    'POST', '/session', 'Сервер не ответил за 15 секунд. Повторите вход.',
+    startParam ? { start_param: startParam } : {},
+  );
+  if (!session?.me || !Array.isArray(session.granted)) {
+    throw new ApiError(0, 'Сервер не вернул данные профиля. Повторите вход.');
+  }
+  return session;
 }
 
 function newRequestKey(): string {
@@ -790,7 +819,7 @@ export const api = {
     request<{ prepared_message_id: string }>('POST', `/challenges/${encodeURIComponent(code)}/share`),
   reportChallenge: (code: string, reason?: string) =>
     request<{ ok: true }>('POST', `/challenges/${encodeURIComponent(code)}/complaint`, { reason }),
-  session: (start_param?: string) => request<Session>('POST', '/session', start_param ? { start_param } : {}),
+  session: openSession,
 
   me: () => request<Me>('GET', '/me'),
 
@@ -822,8 +851,13 @@ export const api = {
   categories: () => request<Category[]>('GET', '/categories'),
   news: (view: NewsView) => request<{ items: NewsItem[] }>('GET', withQuery('/news', { view })),
 
-  markets: (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) =>
-    request<{ items: MarketCard[]; next_page: number | null }>('GET', withQuery('/markets', params)),
+  markets: async (params: { category?: string; q?: string; sort?: MarketSort; page?: number } = {}) => {
+    const feed = await startupRequest<{ items: MarketCard[]; next_page: number | null }>(
+      'GET', withQuery('/markets', params), 'Сервер не ответил за 15 секунд.',
+    );
+    if (!Array.isArray(feed?.items)) throw new ApiError(0, 'Сервер не вернул список рынков.');
+    return feed;
+  },
 
   market: (id: number) => request<MarketDetail>('GET', `/markets/${id}`),
 

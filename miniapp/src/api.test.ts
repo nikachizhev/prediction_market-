@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('api client', () => {
   it('requests the personalized feed and reports dismiss/undo with booleans', async () => {
-    const fetch = mockFetch(200, {});
+    const fetch = mockFetch(200, { items: [], next_page: null });
     await api.markets({ sort: 'recommended' });
     expect(fetch.mock.calls[0][0]).toBe('/api/markets?sort=recommended');
     await api.dismissMarket(7);
