@@ -206,6 +206,15 @@ def _pace(last: float | None) -> float:
     return clock.monotonic()
 
 
+def _friend_message_allowed(message):
+    if message.kind != "friend_market":
+        return True
+    from .friends import accepted_ids
+    sender = int(message.key.split(":")[1])
+    return (message.question is not None and message.question.group_id is None
+            and sender in accepted_ids(message.trader))
+
+
 def flush(now: datetime | None = None) -> dict:
     """Send due queued bot messages. Telegram errors are retried on later ticks, never raised.
 
@@ -229,7 +238,8 @@ def flush(now: datetime | None = None) -> dict:
             continue
         trader = message.trader
         # Switches, the level and the quiet mode are checked again: they may have changed since queueing.
-        if (not trader.telegram_chat_id or not bot_allowed(trader, message.kind, message.question)
+        if (not trader.telegram_chat_id or not _friend_message_allowed(message)
+                or not bot_allowed(trader, message.kind, message.question)
                 or (message.question and not can_access(trader, message.question))):
             _finish(message, BotMessage.Status.SKIPPED)
             done["skipped"] += 1

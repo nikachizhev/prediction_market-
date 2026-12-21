@@ -1,0 +1,12 @@
+.social, .social-row { display: flex; flex-direction: column; gap: 12px; overflow-wrap: anywhere; }
+.social.card, .social-market { padding: 16px; }
+.social-row { border-top: 1px solid var(--line); padding-top: 12px; gap: 6px; }
+.social a, .social-link { color: var(--ink); text-decoration: none; padding: 6px 0; }
+.social-link { display: flex; justify-content: space-between; font-weight: 600; margin: 8px 0; }
+.social input { padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: transparent; color: var(--ink); font-size: 16px; }
+.social-market summary { font-weight: 600; cursor: pointer; }
+.social-market[open] summary { margin-bottom: 14px; }
+.social-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.social-actions button { height: auto; min-height: 44px; white-space: normal; padding: 8px; font-size: 14px; }
+.social-bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--no); }
+.social-bar div { height: 100%; background: var(--yes); }

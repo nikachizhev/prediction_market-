@@ -5,6 +5,7 @@ import { ToastProvider } from './components/Toast';
 import { router } from './router';
 import { SessionProvider } from './session';
 import { tg } from './telegram';
+import { waitForTelegram } from './startup';
 import { useThemeSync } from './theme';
 import '@fontsource/cormorant-garamond/cyrillic-600.css';
 import '@fontsource/cormorant-garamond/cyrillic-700.css';
@@ -31,11 +32,24 @@ function App() {
   );
 }
 
-tg.ready();
-tg.expand();
+async function start() {
+  const available = await waitForTelegram(document.querySelector<HTMLScriptElement>('#telegram-sdk'));
+  const telegramLaunch = new URLSearchParams(location.hash.slice(1)).has('tgWebAppData');
+  if (!available && telegramLaunch) {
+    const panel = document.getElementById('startup')!;
+    panel.querySelector('p')!.textContent =
+      'Не загрузилась библиотека Telegram. Проверьте соединение и откройте приложение ещё раз.';
+    panel.querySelector('button')!.hidden = false;
+    return;
+  }
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+  tg.ready();
+  tg.expand();
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+
+void start();

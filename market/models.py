@@ -473,6 +473,8 @@ class Position(models.Model):
 
 
 class Trade(models.Model):
+    friends_counted = models.BooleanField(default=False)
+    friends_shared_at = models.DateTimeField(null=True, blank=True)
     request_key = models.UUIDField(null=True, blank=True, unique=True)
     requested_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     class Side(models.TextChoices):

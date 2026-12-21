@@ -80,3 +80,9 @@ def invite(request, pk):
             messages.success(request, "Приглашение появится у друга в разделе «Друзья»." if created else "Вы уже пригласили этого друга.")
         return redirect("market:invite_friend", pk=pk)
     return render(request, "market/invite_friend.html", {"question": question, "friends": friends, "available": available})
+
+
+def accepted_ids(trader):
+    """Mini App accounts can exist without a Django User."""
+    pairs = Friendship.objects.filter(Q(first=trader) | Q(second=trader), accepted=True)
+    return {b if a == trader.pk else a for a, b in pairs.values_list("first_id", "second_id")}

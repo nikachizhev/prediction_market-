@@ -1,3 +1,4 @@
+import { FriendLink } from "./Social";
 // Profile screen from docs/mockups/Profile.dc.html.
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
 import { Link } from 'react-router-dom';
@@ -108,6 +109,7 @@ export function ProfileScreen() {
         </div>
         <NotificationBell />
       </header>
+      <FriendLink />
 
       {state === 'error' && (
         <div className="feed-message" role="alert">

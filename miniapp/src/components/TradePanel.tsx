@@ -19,12 +19,13 @@ export const SIDE_FILL: Record<Side, string> = sideFills();
 interface TradePanelProps {
   market: MarketDetail;
   initialSide: Side;
-  onConfirm: (side: Side, amount: number, quote: Quote | null) => void;
+  onConfirm: (side: Side, amount: number, quote: Quote | null, counted: boolean) => void;
 }
 
 /** Side switch, stake slider with quick buttons, live quote and the confirm button. */
 export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) {
   const { me } = useSession();
+  const [exclude, setExclude] = useState(false);
   const max = maxStake(market.max_amount);
   const [side, setSide] = useState<Side>(initialSide);
   const [amount, setAmount] = useState(() => defaultStake(max));
@@ -164,13 +165,21 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
         )}
       </div>
 
+      <FriendStatsChoice exclude={exclude} change={setExclude} chat={!!market.chat} />
       <MainAction
         text={`Прогноз ${sideLabel(side)} на ${amount}`}
         color={SIDE_FILL[side]}
         disabled={amount < 1}
-        onClick={() => onConfirm(side, amount, current)}
+        onClick={() => onConfirm(side, amount, current, !exclude)}
       />
       <div className="limit-note sub">Максимум за сделку — {formatMoney(max)}</div>
     </div>
   );
+}
+
+export function FriendStatsChoice({ exclude, change, chat }: { chat?: boolean; exclude: boolean; change: (v: boolean) => void }) {
+  return <div>
+    <label><input type="checkbox" checked={exclude} onChange={e => change(e.target.checked)} /> {chat ? 'Не показывать рынок друзьям по этой ставке' : 'Не учитывать мою ставку в статистике друзей'}</label>
+    {!exclude && <p className="small sub">{chat ? 'Рынок увидят только друзья из этого чата. Ставка останется скрытой.' : 'Рынок появится у друзей. В процентах учитывается последний голос без имени и суммы.'}</p>}
+  </div>;
 }

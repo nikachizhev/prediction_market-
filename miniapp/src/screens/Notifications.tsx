@@ -99,6 +99,7 @@ export function NotificationsScreen() {
 
   const act = (n: Notice) => {
     readOne(n);
+    if (n.kind === 'friend_request' || n.kind === 'friend_accepted') { navigate('/friends'); return; }
     if (!n.market) return;
     tg.HapticFeedback.impact('light');
     if (n.action === 'resolve') {
@@ -199,7 +200,8 @@ function NoticeItem({
   onAction: (n: Notice) => void;
 }) {
   const icon = noticeIcon(n);
-  const action = noticeAction(n);
+  const action = n.kind === 'friend_request' || n.kind === 'friend_accepted'
+    ? { label: 'Открыть друзей', strong: false } : noticeAction(n);
   return (
     <li className={`nt-item ${n.read ? '' : 'is-unread'}`} onClick={() => onRead(n)}>
       <span className={`nt-icon is-${icon}`}>

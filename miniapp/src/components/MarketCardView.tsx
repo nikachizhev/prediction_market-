@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { MarketCard, Position, Side, SubmarketCard } from '../api';
 import { formatCompact, formatEnds, formatMoney, pluralize } from '../format';
+import { outcomeLabel, statusView } from '../market';
 import { positionSummary, sideLabel, splitPercents } from '../trade';
 import { useImpression } from '../useImpression';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -18,6 +19,7 @@ interface MarketCardViewProps {
   /** Own position learned from a trade in this session, if any. */
   position?: Position | null;
   pending?: boolean;
+  marketOnly?: boolean;
   /** Pause before the sparkline draws, ms (the feed cascade). */
   drawDelay?: number;
   onTrade: (market: MarketCard, side: Side) => void;
@@ -32,6 +34,7 @@ export const MarketCardView = memo(function MarketCardView({
   metaSuffix = '',
   position,
   pending = false,
+  marketOnly = false,
   drawDelay = 0,
   onTrade,
   onStar,
@@ -43,13 +46,14 @@ export const MarketCardView = memo(function MarketCardView({
   const delta = Math.round(market.change_24h);
   const up = delta >= 0;
   const mine = positionSummary(position);
+  const timing = market.status === 'open' ? formatEnds(market.closes_at) : statusView(market.status).label;
 
   return (
     <article ref={article} className="card market-card" aria-busy={pending || undefined}>
       <div className="market-meta">
         <div className="market-meta-start">
           <span className="sub market-meta-text">
-            {[categoryLabel, formatEnds(market.closes_at)].filter(Boolean).join(' · ')}
+            {[categoryLabel, timing].filter(Boolean).join(' · ')}
             {metaSuffix}
           </span>
           {market.chat && <ChatTag chat={market.chat} />}
@@ -82,7 +86,11 @@ export const MarketCardView = memo(function MarketCardView({
         </Link>
       </h2>
 
-      {market.submarkets && market.submarkets.length > 0 ? (
+      {marketOnly && market.status === 'resolved' && market.outcome && (
+        <strong>Итог · {outcomeLabel(market.outcome)}</strong>
+      )}
+
+      {marketOnly ? null : market.submarkets && market.submarkets.length > 0 ? (
         <MultiCardContent
           market={market}
           submarkets={market.submarkets}

@@ -24,6 +24,8 @@ const SORTS: { key: MarketSort; label: string }[] = [
   { key: 'hot', label: 'Горячие' },
   { key: 'new', label: 'Новые' },
   { key: 'soon', label: 'Скоро итог' },
+  { key: 'friends', label: 'Друзья' },
+  { key: 'archive', label: 'Архив' },
 ];
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -57,6 +59,16 @@ export function FeedScreen() {
   const generation = useRef(0);
   const snapshots = useRef(new Map<number, MarketCard>());
   const sentinel = useRef<HTMLDivElement>(null);
+  const selectedTab = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    const tab = selectedTab.current;
+    const row = tab?.parentElement;
+    if (tab && row && row.scrollWidth > row.clientWidth) {
+      row.scrollLeft += tab.getBoundingClientRect().left - row.getBoundingClientRect().left
+        - (row.clientWidth - tab.offsetWidth) / 2;
+    }
+  }, [sort]);
 
   useEffect(() => {
     api
@@ -65,7 +77,6 @@ export function FeedScreen() {
       .catch(() => {});
   }, []);
 
-  // Closed chats are not in the feed (spec E8.3); the way into them is this row.
   useEffect(() => {
     api
       .chats()
@@ -102,6 +113,17 @@ export function FeedScreen() {
         setState('error');
       });
   }, [category, search, sort, attempt]);
+
+  // Refresh the server-side page boundaries when a visible market stops taking predictions.
+  useEffect(() => {
+    if (sort === 'archive' || state !== 'ready') return;
+    const now = Date.now();
+    const deadlines = items.map(m => Date.parse(m.closes_at)).filter(t => t > now);
+    if (!deadlines.length) return;
+    const delay = Math.min(...deadlines) - now;
+    const timer = window.setTimeout(() => setAttempt(n => n + 1), Math.min(delay + 200, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [items, sort, state]);
 
   const loadMore = useCallback(() => {
     if (state !== 'ready' || nextPage === null || loadingMore) return;
@@ -207,6 +229,12 @@ export function FeedScreen() {
   };
 
   const chips = [{ slug: '', label: 'Все' }, ...categories];
+  const emptyText = {
+    friends: 'Здесь появятся доступные тебе рынки с прогнозами друзей.',
+    archive: 'Здесь появятся рынки, когда приём прогнозов закончится.',
+  };
+  const empty = !category && !search && (sort === 'friends' || sort === 'archive')
+    ? emptyText[sort] : 'Ничего не нашли. Попробуй другую категорию или запрос.';
 
   return (
     <div className="screen feed">
@@ -274,6 +302,7 @@ export function FeedScreen() {
               key={o.key}
               type="button"
               className={`sort-tab ${o.key === sort ? 'is-active' : ''}`}
+              ref={o.key === sort ? selectedTab : undefined}
               aria-pressed={o.key === sort}
               onClick={() => pickSort(o.key)}
             >
@@ -300,7 +329,7 @@ export function FeedScreen() {
         )}
 
         {state === 'ready' && items.length === 0 && (
-          <div className="feed-message sub">Ничего не нашли. Попробуй другую категорию или запрос.</div>
+          <div className="feed-message sub">{empty}</div>
         )}
 
         {state === 'ready' &&
@@ -308,6 +337,7 @@ export function FeedScreen() {
             <MarketCardView
               key={m.id}
               market={m}
+              marketOnly={sort === 'friends' || sort === 'archive'}
               categoryLabel={labels.get(m.category) ?? m.category}
               position={positions[m.id]}
               pending={pendingId === m.id}
