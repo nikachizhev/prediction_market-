@@ -45,6 +45,16 @@ ssh root@2.56.179.137 cat /opt/prediction_market/app/REVISION                   
 
 **Бот один на токен.** Боевой бот опрашивается только сервером. Локальный `run_telegram_bot` с его токеном получит от Telegram «Conflict» и будет мешать проду, а локальный `setup_bot` перепишет кнопку меню у всех пользователей на локальный `SITE_URL`. Для разработки нужен отдельный тестовый бот ([development.md](development.md)).
 
+### Что проверяется перед выкаткой
+
+`deploy-server.sh` первым делом вызывает `deploy/check-deploy.sh` и останавливается, если выкатываемая версия:
+
+- не содержит всего из `origin/main` — подтяни и влей (`git pull origin main`), разреши конфликты, прогони тесты;
+- сама не запушена в `origin/main` — иначе следующая выкатка из `origin` её откатит (так случилось 21.12.2026);
+- не содержит коммит, который сейчас на сервере (`REVISION`), — выкатка откатила бы работающее.
+
+`DEPLOY_FORCE=1 bash deploy/deploy-server.sh <ref>` — намеренный откат, с предупреждением команде. Не откатывайся на версию старше уже применённых миграций: например, после колонки NOT NULL без значения в базе (`Trade.friends_counted`) старый код не сможет записать сделку.
+
 ### Бэкапы и восстановление
 
 У старого VPS бэкапов не было, и при переезде 17.12.2026 его база пропала. С этого дня:
@@ -129,6 +139,39 @@ sudo -u pm /opt/prediction_market/venv/bin/python manage.py broadcast --name bac
 ```
 
 Сколько отправлено, отказалось и вернулось — события `broadcast_queued`, `broadcast_sent`, `broadcast_optout`, `broadcast_open`.
+
+## Кружок в канал
+
+Telegram снимает кружки только с камеры, готовое видео кружком публикует бот (`sendVideoNote`). Бот должен быть админом канала с правом публиковать сообщения. Видео — квадратный MP4 (H.264), до 60 секунд; образец — `docs/promo/channel/circle.mp4` (собирает `docs/promo/channel/make_assets.py`).
+
+```bash
+scp docs/promo/channel/circle.mp4 root@2.56.179.137:/tmp/circle.mp4
+ssh root@2.56.179.137 'chmod 644 /tmp/circle.mp4 && cd /opt/prediction_market/app && sudo -u pm /opt/prediction_market/venv/bin/python manage.py send_video_note --chat @имя_канала --file /tmp/circle.mp4 --duration 8 --dry-run'
+```
+
+Без `--dry-run` — публикация; `--silent` — без уведомления подписчикам.
+
+## Пак эмодзи из папки
+
+Бот сам создаёт пак кастомных эмодзи (`createNewStickerSet`) из папки PNG/WEBP — не нужно загружать по одной в @Stickers. Картинки берутся по порядку имён и подгоняются под 100×100; эмодзи для каждой — из файла со строками `01_orb.png — 🔮` (`--map`). Пак называется `<имя>_by_PredictsMarketBot`, владелец (`--owner`, его Telegram ID) должен хотя бы раз написать боту. Образцы — `docs/promo/channel/emoji/` и `mosaic/` (собирает `make_assets.py`).
+
+```bash
+scp -r docs/promo/channel/emoji root@2.56.179.137:/tmp/emoji
+ssh root@2.56.179.137 'chmod -R a+rX /tmp/emoji && cd /opt/prediction_market/app && sudo -u pm /opt/prediction_market/venv/bin/python manage.py emoji_pack --owner <ваш Telegram ID> --name chutye --title "Чутьё" --dir /tmp/emoji --map /tmp/emoji/README.txt --pixel --dry-run'
+```
+
+Без `--dry-run` — создание; `--add` — дописать картинки в уже созданный пак. Плитки мозаики — то же с `--dir /tmp/mosaic` и своим `--name`.
+
+## Живой стикерпак рынков
+
+Бот держит пак `chutye_markets_by_PredictsMarketBot`: стикер на каждый открытый рынок общей ленты (до 40 самых людных) — вопрос, шанс ДА, недельный график. Шаг в `run_premoderation` раз в 20 минут перерисовывает стикер при сдвиге цены на 1 п.п. (или раз в сутки), добавляет новые рынки, закрытым на сутки ставит «ИТОГ», отменённые убирает; не больше 6 изменений за раз. Отправленный стикер — снимок своего момента, обновляется сам пак. Включается в `.env` сервера:
+
+```
+MARKET_STICKERS_ENABLED=1
+MARKET_STICKERS_OWNER=<Telegram ID владельца, писавшего боту>
+```
+
+Вручную: `manage.py market_stickers --dry-run` — план, `--preview /tmp/s` — нарисовать карточки, без флагов — один проход сейчас (`--limit 40` — всё разом). Ссылка на пак: `https://t.me/addstickers/chutye_markets_by_PredictsMarketBot`.
 
 ## Дашборд в Metabase
 

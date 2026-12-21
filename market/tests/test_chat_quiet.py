@@ -43,6 +43,16 @@ def keys():
     return set(ChatPost.objects.values_list("key", flat=True))
 
 
+@pytest.fixture(autouse=True)
+def no_weekly_top_unless_asked(request):
+    """The tick posts the weekly top-3 on Mondays: only the weekly-top tests see it, the rest pass on any day."""
+    if "weekly_top" in request.node.name:
+        yield
+        return
+    with patch("market.bot_chats._fill_weekly_top", return_value=0):
+        yield
+
+
 # --- the mode ----------------------------------------------------------------------------------
 
 @pytest.mark.django_db
