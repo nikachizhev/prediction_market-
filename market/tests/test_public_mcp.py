@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -221,3 +221,15 @@ def test_recent_activity_deduplicates_participants_across_options():
     assert data["participant_count"] == 2
     assert [row["market_id"] for row in data["options"]] == [yes.pk, no.pk]
     assert data["options"][0]["last_price_move_at"] == last_move.created_at.isoformat()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_related_can_find_resolved_market_but_not_private_or_hidden():
+    title = "Перенесут ли экзамен по программированию"
+    done = Question.objects.create(title=title, status=Question.Status.RESOLVED)
+    group = Group.objects.create(name="Private", kind="chat")
+    Question.objects.create(title=title, group=group)
+    Question.objects.create(title=title, hidden_at=timezone.now())
+    Question.objects.create(title="Выход игры")
+    _, results = invoke(("find_related_markets", {"query": title}))
+    assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [done.pk]

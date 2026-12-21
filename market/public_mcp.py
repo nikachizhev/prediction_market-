@@ -128,6 +128,7 @@ def _list_deadlines(category, hours, limit):
 
 
 def build_server():
+    from .mcp_insights import related
     from .mcp_history import get_history
     from .mcp_movers import list_movers
 
@@ -180,5 +181,13 @@ def build_server():
     ) -> dict[str, object]:
         """List public markets closing within hours and markets already awaiting a final result."""
         return await asyncio.to_thread(_list_deadlines, category.strip(), hours, limit)
+
+    @server.tool(annotations=readonly)
+    async def find_related_markets(
+        query: Annotated[str, Field(min_length=10, max_length=300)],
+        limit: Annotated[int, Field(ge=1, le=20)] = 5,
+    ) -> dict[str, object]:
+        """Find similar public market titles. Similar wording does not imply identical resolution criteria."""
+        return await asyncio.to_thread(related, query, limit)
 
     return server
