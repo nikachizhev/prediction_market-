@@ -1,3 +1,4 @@
+import { FriendLink } from "./Social";
 // Feed screen from docs/mockups/Main.dc.html.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -220,6 +221,7 @@ export function FeedScreen() {
         </Link>
         <NotificationBell />
       </header>
+      <FriendLink />
 
       {me?.giveaway && <GiveawayBanner giveaway={me.giveaway} referralLink={me.referral_link} />}
       {/* One banner at a time: while the giveaway runs, the contest stays on the rating screen. */}

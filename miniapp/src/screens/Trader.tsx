@@ -1,3 +1,4 @@
+import { Person } from "./Social";
 // Someone else's profile (spec E12.3, E12.4; GET /api/traders/{id}): name with the frame of last
 // week's top 3 and the earned badges only, without the time they were earned.
 import { useEffect, useState } from 'react';
@@ -92,6 +93,7 @@ export function TraderScreen() {
           <FrameCaption frame={data.frame} />
         </div>
       </header>
+      <Person key={data.id} id={data.id} />
       {badges && <BadgesCard badges={badges} mine={false} />}
     </div>
   );

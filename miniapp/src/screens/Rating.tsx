@@ -179,9 +179,10 @@ export function RatingScreen() {
           </div>
         )}
 
+        {scope === "friends" && <Link className="button-secondary button-block" to="/friends">Друзья и заявки</Link>}
         {friendsEmpty && (
           <div className="card rating-empty">
-            <p>Здесь будут друзья: те, кого ты пригласишь, и тот, кто пригласил тебя.</p>
+            <p>В рейтинге участвуют друзья и те, с кем ты связан приглашением.</p>
             <button type="button" className="button-primary is-ink" onClick={invite}>
               Пригласить друга
             </button>

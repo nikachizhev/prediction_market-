@@ -1,0 +1,162 @@
+"""Only explicit friendships can see voluntarily shared public-market purchases."""
+from django.db import transaction
+from django.db.models import Max, Q
+from django.http import JsonResponse
+from django.utils import timezone
+
+from .. import bot_notifications, rating
+from ..access import visible_questions
+from ..friends import accepted_ids
+from ..models import BotMessage, Friendship, MarketInvitation, Question, Trade, Trader
+from ..notifications import notify
+from . import serializers as s
+from .views import BadRequest, body, endpoint
+
+
+def people():
+    return Trader.objects.filter(telegram_chat_id__isnull=False).exclude(user__is_active=False)
+
+
+def public():
+    return visible_questions().filter(kind=Question.Kind.LMSR, parent=None)
+
+
+def purchases():
+    return Trade.objects.filter(cost__gt=0, question__in=visible_questions().filter(Q(parent=None) | Q(parent__in=public()), kind=Question.Kind.LMSR)).select_related("question", "trader")
+
+
+def card(t):
+    return {"id": t.pk, "name": t.display_name}
+
+
+def activity(rows, own=False):
+    return [{"id": t.pk, "author": card(t.trader), "market": t.question_id, "title": t.question.title,
+             "side": t.side, "amount": s.money(t.cost), "at": s.iso(t.created_at),
+             "shared": t.friends_shared_at is not None, **({"counted": t.friends_counted} if own else {})}
+            for t in (rows.order_by("-pk") if own else rows.order_by("-friends_shared_at", "-pk")[:50])]
+
+
+def eligible(me):
+    return purchases().filter(trader__in=people().filter(pk__in=accepted_ids(me))).filter(
+        Q(friends_counted=True) | Q(friends_shared_at__isnull=False))
+
+
+@endpoint("GET")
+def social(request):
+    me = request.trader
+    pairs = Friendship.objects.filter(Q(first=me) | Q(second=me))
+    states = {p.second_id if p.first_id == me.pk else p.first_id:
+              "friends" if p.accepted else "sent" if p.requested_by_id == me.pk else "received"
+              for p in pairs}
+    # No names, sides, timestamps or purchase counts in the friends feed.
+    from django.db.models.functions import Coalesce
+    ids = eligible(me).annotate(root=Coalesce("question__parent_id", "question_id")).values(
+        "root").annotate(last=Max("created_at")).order_by("-last").values_list("root", flat=True)[:50]
+    markets = public().in_bulk(list(ids))
+    return {"people": [{**card(t), "state": states[t.pk]} for t in people().filter(pk__in=states)],
+            "markets": [{"id": i, "title": markets[i].title} for i in ids if i in markets]}
+
+
+def positive(value):
+    if type(value) is not int or not 0 < value < 2**63:
+        raise BadRequest("Неверный номер.")
+    return value
+
+
+@endpoint("GET", "POST")
+@transaction.atomic
+def person(request, pk):
+    me = request.trader
+    other = people().filter(pk=positive(pk)).first()
+    if not other or other == me:
+        return JsonResponse({"error": "Профиль недоступен."}, status=404)
+    a, b = sorted((me.pk, pk))
+    pairs = Friendship.objects.select_for_update().filter(first_id=a, second_id=b)
+    pair = pairs.first()
+    if request.method == "POST":
+        action = body(request).get("action")
+        if action == "request":
+            pair, created = pairs.get_or_create(first_id=a, second_id=b, defaults={"requested_by": me})
+            if created:
+                notify(other, f"{me.display_name} хочет добавить тебя в друзья. Открой «Друзья» в профиле.",
+                       kind="friend_request", key=f"social-request:{a}:{b}:{me.pk}:{timezone.now().date()}")
+        elif action == "accept" and pair and pair.requested_by_id == pk and not pair.accepted:
+            pair.accepted = True
+            pair.save(update_fields=["accepted"])
+            notify(other, f"{me.display_name} теперь в твоём списке друзей.", kind="friend_accepted")
+        elif action == "remove" and pair:
+            pair.delete()
+            pair = None
+        else:
+            raise BadRequest("Обнови список друзей.")
+    correct, count = rating.accuracy(other)
+    return {"state": "none" if not pair else "friends" if pair.accepted else
+            "sent" if pair.requested_by_id == me.pk else "received",
+            "profit": s.money(rating.realized_profit(other, None)), "correct": correct, "count": count,
+            "created": list(public().filter(creator=other).order_by("-pk").values("id", "title")[:10])}
+
+
+@endpoint("GET", "POST")
+@transaction.atomic
+def market(request, pk):
+    me = request.trader
+    q = public().get(pk=positive(pk))
+    mine = purchases().filter(Q(question=q) | Q(question__parent=q), trader=me)
+    friends = people().filter(pk__in=accepted_ids(me))
+    reason = "создал рынок" if q.creator_id == me.pk else (
+        "сделал прогноз" if mine.filter(friends_shared_at__isnull=False).exists() else "нашёл интересный рынок")
+    queued = None
+    if request.method == "POST":
+        data = body(request)
+        if data.get("broadcast") is True:
+            queued = 0
+            for friend in friends:
+                key = f"friends:{me.pk}:{q.pk}:{friend.pk}"
+                if BotMessage.objects.filter(key=key).exists():
+                    continue
+                _, message = bot_notifications.enqueue(
+                    friend, "friend_market", key, f"Ваш друг {me.display_name} {reason}",
+                    f"«{q.title}»", question=q, payload={"reply_markup": bot_notifications.market_button(q)})
+                queued += int(message is not None)
+        elif "invite" in data:
+            friend = positive(data["invite"])
+            a, b = sorted((me.pk, friend))
+            if not Friendship.objects.select_for_update().filter(first_id=a, second_id=b, accepted=True).exists():
+                raise BadRequest("Можно пригласить только друга.")
+            recipient = people().filter(pk=friend).first()
+            if not recipient:
+                raise BadRequest("Получатель недоступен.")
+            _, created = MarketInvitation.objects.get_or_create(sender=me, recipient=recipient, question=q)
+            if created:
+                notify(recipient, f"{me.display_name} приглашает тебя на рынок «{q.title}»",
+                       kind="market_invite", question=q)
+        elif type(data.get("share")) is bool:
+            trade = mine.filter(pk=positive(data.get("trade")))
+            if not trade.exists():
+                raise BadRequest("Покупка не найдена.")
+            if data["share"]:
+                trade.filter(friends_shared_at=None).update(friends_shared_at=timezone.now())
+            else:
+                trade.update(friends_shared_at=None)
+        else:
+            raise BadRequest("Неизвестное действие.")
+    invited = set(MarketInvitation.objects.filter(question=q, sender=me).values_list("recipient_id", flat=True))
+    return {"people": [{**card(t), "invited": t.pk in invited} for t in friends],
+            "queued": queued, "mine": activity(mine, own=True)}
+
+
+@endpoint("GET")
+def votes(request, pk):
+    root = public().get(pk=positive(pk))
+    rows = eligible(request.trader).filter(Q(question=root) | Q(question__parent=root))
+    latest = {}
+    for question, author, side in rows.filter(friends_counted=True).order_by("pk").values_list(
+            "question_id", "trader_id", "side"):
+        latest.setdefault(question, {})[author] = side
+    stats = []
+    for q in visible_questions().filter(pk__in=latest).order_by("pk"):
+        sides = latest[q.pk].values()
+        if len(sides) >= 3:
+            stats.append({"title": q.option_label or q.title, "count": len(sides),
+                          "yes": round(100 * sum(side == "yes" for side in sides) / len(sides))})
+    return {"stats": stats, "activity": activity(rows.filter(friends_shared_at__isnull=False))}

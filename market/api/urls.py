@@ -1,3 +1,4 @@
+from . import social
 from django.urls import path
 
 from . import (assist_views, brag_views, challenge_views, chat_views, create_help_views, draft_views,
@@ -6,6 +7,10 @@ from . import (assist_views, brag_views, challenge_views, chat_views, create_hel
 app_name = "api"
 
 urlpatterns = [
+    path("social", social.social, name="social"),
+    path("social/people/<int:pk>", social.person, name="social_person"),
+    path("social/markets/<int:pk>/votes", social.votes, name="social_votes"),
+    path("social/markets/<int:pk>", social.market, name="social_market"),
     path("publication-drafts", views.publication_drafts, name="publication_drafts"),
     path("session", views.session, name="session"),
     path("me", views.me, name="me"),
