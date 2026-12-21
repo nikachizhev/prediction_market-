@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets", "list_surprising_resolutions"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -233,3 +233,21 @@ def test_related_can_find_resolved_market_but_not_private_or_hidden():
     Question.objects.create(title="Выход игры")
     _, results = invoke(("find_related_markets", {"query": title}))
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [done.pk]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_surprises_use_winning_side_price_at_deadline():
+    now = timezone.now()
+    trader = Trader.objects.create(name="Trader")
+    market = Question.objects.create(title="Unexpected NO")
+    first = services.buy(trader, market, "yes", 20)
+    second = services.buy(trader, market, "yes", 20)
+    Trade.objects.filter(pk__in=[first.pk, second.pk]).update(created_at=now-timedelta(hours=2))
+    services.buy(trader, market, "no", 100)
+    services.resolve(market, "no")
+    Question.objects.filter(pk=market.pk).update(deadline=now-timedelta(hours=1))
+    _, results = invoke(("list_surprising_resolutions", {}))
+    [entry] = results[0].structuredContent["markets"]
+    assert entry["outcome"] == "no"
+    assert entry["winning_probability_at_close"] == round(1 - second.prob_after, 6)
+    assert (entry["trade_count_at_close"], entry["participant_count_at_close"]) == (2, 1)

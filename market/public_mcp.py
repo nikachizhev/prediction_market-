@@ -128,7 +128,7 @@ def _list_deadlines(category, hours, limit):
 
 
 def build_server():
-    from .mcp_insights import related
+    from .mcp_insights import related, surprises
     from .mcp_history import get_history
     from .mcp_movers import list_movers
 
@@ -189,5 +189,14 @@ def build_server():
     ) -> dict[str, object]:
         """Find similar public market titles. Similar wording does not imply identical resolution criteria."""
         return await asyncio.to_thread(related, query, limit)
+
+    @server.tool(annotations=readonly)
+    async def list_surprising_resolutions(
+        days: Annotated[int, Field(ge=1, le=30)] = 7,
+        min_trades: Annotated[int, Field(ge=1, le=1000)] = 2,
+        limit: Annotated[int, Field(ge=1, le=20)] = 10,
+    ) -> dict[str, object]:
+        """Rank resolved public markets and options where the winner was below 50% at the betting deadline."""
+        return await asyncio.to_thread(surprises, days, min_trades, limit)
 
     return server
