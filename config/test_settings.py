@@ -14,7 +14,8 @@ LLM_API_KEY = ""
 AI_RESOLVE_API_KEY = ""
 # The daily digest never goes out from tests; test_daily_digest.py turns it on with a mocked bot.
 DAILY_DIGEST_ENABLED = False
-# Tests never fetch Google Trends; the feed drafts tests mock it explicitly.
+# Tests never fetch live news. Each source is mocked explicitly.
+NEWS_FEEDS = ()
 FEED_DRAFTS_TRENDS_URL = ""
 YOUTUBE_API_KEY = ""
 PREMODERATION_ENABLED = False
