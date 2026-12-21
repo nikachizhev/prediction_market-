@@ -1,3 +1,4 @@
+import { MarketFriends } from "./Social";
 // Market card from docs/mockups/Market.dc.html: open / waiting / review / finished states.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -470,6 +471,7 @@ export function MarketScreen() {
           </div>
         </div>
 
+        {!m.chat && <MarketFriends key={m.id} id={m.id} spent={JSON.stringify(m.submarkets?.map(s => s.my_position?.spent) ?? m.my_position?.spent)} />}
         {view.phase === 'closed' && (
           <section className="card mk-section" aria-label="Ждём итог">
             <span className="mk-section-title">Приём прогнозов закрыт</span>

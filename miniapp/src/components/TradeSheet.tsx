@@ -94,14 +94,14 @@ export function useTradeSheet(handlers: TradeHandlers = {}): {
   const close = useCallback(() => setVisible(false), []);
 
   const confirm = useCallback(
-    (side: Side, amount: number, quote: Quote | null) => {
+    (side: Side, amount: number, quote: Quote | null, counted: boolean) => {
       if (!opened) return;
       const marketId = opened.market.id;
       const requestKey = newRequestKey();
       const h = handlersRef.current;
       setVisible(false);
       void runOptimisticBuy({
-        send: () => api.buy(marketId, side, toMoney(amount), requestKey),
+        send: () => api.buy(marketId, side, toMoney(amount), requestKey, counted),
         cost: optimisticCost(amount, side, quote),
         probAfter: quote ? quote.prob_after : null,
         adjustBalance,

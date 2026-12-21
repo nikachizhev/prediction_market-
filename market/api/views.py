@@ -474,8 +474,11 @@ def buy(request, pk):
     data = body(request)
     if not data.get("request_key"):
         raise BadRequest("Нет идентификатора покупки.")
+    counted = data.get("friends_counted", False)
+    if type(counted) is not bool:
+        raise BadRequest("Уточни участие в статистике друзей.")
     trade = services.buy(request.trader, question, side_of(data.get("side")), amount_of(data.get("amount")),
-                         request_key=data["request_key"])
+                         request_key=data["request_key"], friends_counted=counted)
     result = trade_result(request, question, trade)
     bonus = services.forecast_bonus_of(trade)
     if bonus:  # the first forecast of the day (spec E12.1); a repeated request reports the same bonus
