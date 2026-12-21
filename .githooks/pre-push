@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Before a push to main (enable once per clone: git config core.hooksPath .githooks):
+#   1. the remote main must already be in what you push — pull and merge it first, resolve conflicts locally
+#      (this also stops `git push --force` from dropping someone else's commits);
+#   2. no conflict markers left in the files the push changes;
+#   3. one leaf in the migrations (`makemigrations --check`), when the pushed commit is checked out.
+# `git push --no-verify` skips it — for emergencies only, and tell the team.
+set -uo pipefail
+
+remote="$1"
+zero=0000000000000000000000000000000000000000
+status=0
+fail() { echo "pre-push: $*" >&2; status=1; }
+
+while read -r local_ref local_sha remote_ref remote_sha; do
+	[ "$remote_ref" = "refs/heads/main" ] || continue
+	if [ "$local_sha" = "$zero" ]; then
+		fail "main не удаляем."
+		continue
+	fi
+	head="$(git ls-remote "$remote" refs/heads/main | cut -f1)"
+	if [ -n "$head" ]; then
+		git cat-file -e "$head^{commit}" 2>/dev/null || git fetch -q "$remote" main
+		if ! git merge-base --is-ancestor "$head" "$local_sha" 2>/dev/null; then
+			fail "в $remote/main есть коммиты, которых нет в том, что ты пушишь. Сначала: git pull $remote main — разреши конфликты, прогони тесты, закоммить слияние — и пушь снова."
+			continue
+		fi
+		range="$head..$local_sha"
+	else
+		range="$local_sha"
+	fi
+	files="$(git diff --name-only "$range" 2>/dev/null)"
+	if [ -n "$files" ]; then
+		markers="$(echo "$files" | xargs git grep -n -I -E '^(<<<<<<<|>>>>>>>)( |$)' "$local_sha" -- 2>/dev/null)"
+		[ -n "$markers" ] && fail "в файлах остались маркеры конфликта:
+$markers"
+	fi
+	if [ "$(git rev-parse HEAD)" = "$local_sha" ]; then
+		py=""
+		main_tree="$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)/.."   # worktrees share the main venv
+		for candidate in .venv/bin/python .venv/Scripts/python.exe "$main_tree/.venv/bin/python" "$main_tree/.venv/Scripts/python.exe"; do
+			[ -x "$candidate" ] && py="$candidate" && break
+		done
+		if [ -n "$py" ]; then
+			if ! out="$("$py" manage.py makemigrations --check --dry-run --settings=config.test_settings 2>&1)"; then
+				fail "миграции не сходятся (два листа или несохранённые изменения моделей) — python manage.py makemigrations --merge / makemigrations:
+$out"
+			fi
+		else
+			echo "pre-push: нет .venv — проверку миграций пропускаю." >&2
+		fi
+	fi
+done
+
+exit $status
