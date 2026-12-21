@@ -28,6 +28,7 @@ def summary(market):
         "status": market.display_state,
         "resolution_state": market.resolution_state,
         "resolves_at": market.resolves_at.isoformat() if market.resolves_at else None,
+        "dispute_until": market.dispute_until.isoformat() if market.dispute_until else None,
         "closes_at": market.deadline.isoformat() if market.deadline else None,
         "url": market_link(None, market) if settings.TELEGRAM_BOT_USERNAME else
         f"{settings.SITE_URL.rstrip('/')}/app/market/{market.pk}",
@@ -92,9 +93,12 @@ def _get(market_id):
         now = timezone.now()
         data = {**summary(market), "resolution_criteria": market.resolution_criteria,
                 "as_of": now.isoformat(), "resolution_source_url": published_source(market)}
+        proposal_open = market.resolution_state in (Question.Resolution.PENDING, Question.Resolution.DISPUTED)
+        data["proposed_outcome"] = market.proposed_outcome or None if proposal_open else None
         if market.submarkets.exists():
             options = public_markets().filter(parent=market).order_by("pk")
             data["options"] = [{"market_id": option.pk, "label": option.option_label or option.title,
+                                "proposed_outcome": (option.proposed_outcome or None) if proposal_open else None,
                                 **snapshot(option, now)} for option in options]
             trades = Trade.objects.filter(question__in=options)
             data.update(recent_activity(trades, now))
@@ -129,6 +133,7 @@ def _list_deadlines(category, hours, limit):
 
 def build_server():
     from .mcp_insights import compare, related, surprises
+    from .mcp_outcomes import calibration, recent_resolutions
     from .mcp_history import get_history
     from .mcp_movers import list_movers
 
@@ -210,11 +215,28 @@ def build_server():
             raise ValueError("as_of must not be in the future")
         return await asyncio.to_thread(compare, market_ids, moment)
 
+    @server.tool(annotations=readonly)
+    async def get_feed_calibration(
+        days: Annotated[int, Field(ge=1, le=90)] = 30,
+        category: Annotated[str, Field(max_length=20)] = "",
+    ) -> dict[str, object]:
+        """Measure calibration and Brier score of traded, resolved binary public markets at close."""
+        return await asyncio.to_thread(calibration, days, category.strip())
+
+    @server.tool(annotations=readonly)
+    async def list_recent_resolutions(
+        days: Annotated[int, Field(ge=1, le=30)] = 7,
+        category: Annotated[str, Field(max_length=20)] = "",
+        limit: Annotated[int, Field(ge=1, le=20)] = 10,
+    ) -> dict[str, object]:
+        """List recent final public results, including results that were expected."""
+        return await asyncio.to_thread(recent_resolutions, days, category.strip(), limit)
+
     @server.prompt(name="weekly_market_brief", description="Prepare a sourced weekly brief on public markets.")
     def weekly_market_brief() -> str:
         return """Составь короткую сводку по публичным рынкам «Чутья» на русском языке.
 
-1. Вызови list_surprising_resolutions с days=7 и limit=5 для неожиданных итогов за последние 7 дней.
+1. Вызови list_recent_resolutions с days=7 для последних итогов. Отдельно вызови list_surprising_resolutions с days=7 и limit=5 для неожиданных итогов за последние 7 дней.
 2. Вызови list_market_movers с limit=5 для движений за последние 24 часа. Подпиши этот период отдельно.
 3. Для выбранных рынков вызови get_market. Для динамики за неделю вызови get_market_history с period="w".
    Используй точки нужного варианта, если у рынка несколько вариантов. Сравни начальную и последнюю оценки

@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets", "list_surprising_resolutions", "compare_markets"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets", "list_surprising_resolutions", "compare_markets", "get_feed_calibration", "list_recent_resolutions"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -293,3 +293,40 @@ def test_weekly_brief_is_discoverable_as_mcp_prompt():
             assert "24 часа" in text and "7 дней" in text
             assert "resolution_source_url" in text
     asyncio.run(run())
+
+
+@pytest.mark.django_db(transaction=True)
+def test_feed_calibration_uses_one_predeadline_price_and_excludes_private_markets():
+    now = timezone.now()
+    trader = Trader.objects.create(name="Trader")
+    market = Question.objects.create(title="Binary", category="study")
+    services.buy(trader, market, "yes", 10)
+    latest = services.buy(trader, market, "yes", 20)
+    services.resolve(market, "yes")
+    Question.objects.filter(pk=market.pk).update(deadline=latest.created_at)
+    group = Group.objects.create(name="Private", kind="chat")
+    private = Question.objects.create(title="Private", category="study")
+    trade = services.buy(trader, private, "no", 20)
+    services.resolve(private, "no")
+    Question.objects.filter(pk=private.pk).update(group=group, deadline=trade.created_at)
+    _, results = invoke(("get_feed_calibration", {"category": "study"}),
+                        ("list_recent_resolutions", {"category": "study"}),
+                        ("get_feed_calibration", {"category": "tech"}))
+    result = results[0].structuredContent
+    assert result["market_count"] == 1
+    assert result["brier_score"] == round((1 - latest.prob_after) ** 2, 6)
+    assert sum(bucket["yes_count"] for bucket in result["buckets"]) == 1
+    assert [row["market_id"] for row in results[1].structuredContent["markets"]] == [market.pk]
+    assert results[2].structuredContent["brier_score"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_market_distinguishes_proposed_and_final_outcome():
+    until = timezone.now() + timedelta(hours=4)
+    market = Question.objects.create(title="Pending", status=Question.Status.CLOSED,
+                                     resolution_state=Question.Resolution.PENDING,
+                                     proposed_outcome="yes", dispute_until=until)
+    _, results = invoke(("get_market", {"market_id": market.pk}))
+    data = results[0].structuredContent["market"]
+    assert data["proposed_outcome"] == "yes" and data["outcome"] is None
+    assert data["dispute_until"] == until.isoformat()
