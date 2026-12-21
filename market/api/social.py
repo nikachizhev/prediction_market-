@@ -4,7 +4,7 @@ from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.utils import timezone
 
-from .. import bot_notifications, rating
+from .. import bot_notifications, chats, rating
 from ..access import visible_questions
 from ..friends import accepted_ids
 from ..models import BotMessage, Friendship, MarketInvitation, Question, Trade, Trader
@@ -39,6 +39,25 @@ def activity(rows, own=False):
 def eligible(me):
     return purchases().filter(trader__in=people().filter(pk__in=accepted_ids(me))).filter(
         Q(friends_counted=True) | Q(friends_shared_at__isnull=False))
+
+
+def friend_markets(me):
+    """Only the market is listed. Never attach the buyer or a side to the feed."""
+    from django.db.models import OuterRef, Subquery
+    from django.db.models.functions import Coalesce
+
+    visible = visible_questions(me).filter(kind=Question.Kind.LMSR, hidden_at=None)
+    buyers = people().filter(pk__in=accepted_ids(me))
+    buys = Trade.objects.filter(trader__in=buyers, cost__gt=0, question__in=visible).filter(
+        Q(friends_counted=True) | Q(friends_shared_at__isnull=False)
+    ).annotate(root=Coalesce("question__parent_id", "question_id"))
+    candidates = visible.filter(parent=None, pk__in=buys.values("root"))
+    groups = chats.chats_of(me).filter(pk__in=candidates.values("group_id"))
+    allowed = [g.pk for g in groups if chats.check_member(me, g, require_fresh=True)]
+    latest = buys.filter(root=OuterRef("pk")).order_by("-created_at", "-id")
+    return candidates.filter(Q(group=None) | Q(group_id__in=allowed)).annotate(
+        last_friend_trade=Subquery(latest.values("created_at")[:1])
+    ).select_related("group")
 
 
 @endpoint("GET")

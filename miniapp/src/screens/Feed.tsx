@@ -1,4 +1,3 @@
-import { FriendLink } from "./Social";
 // Feed screen from docs/mockups/Main.dc.html.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -25,6 +24,7 @@ const SORTS: { key: MarketSort; label: string }[] = [
   { key: 'hot', label: 'Горячие' },
   { key: 'new', label: 'Новые' },
   { key: 'soon', label: 'Скоро итог' },
+  { key: 'friends', label: 'Друзья' },
 ];
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -221,7 +221,6 @@ export function FeedScreen() {
         </Link>
         <NotificationBell />
       </header>
-      <FriendLink />
 
       {me?.giveaway && <GiveawayBanner giveaway={me.giveaway} referralLink={me.referral_link} />}
       {/* One banner at a time: while the giveaway runs, the contest stays on the rating screen. */}
@@ -302,7 +301,11 @@ export function FeedScreen() {
         )}
 
         {state === 'ready' && items.length === 0 && (
-          <div className="feed-message sub">Ничего не нашли. Попробуй другую категорию или запрос.</div>
+          <div className="feed-message sub">{
+            sort === 'friends' && !category && !search
+              ? 'Здесь появятся доступные тебе рынки с прогнозами друзей.'
+              : 'Ничего не нашли. Попробуй другую категорию или запрос.'
+          }</div>
         )}
 
         {state === 'ready' &&
@@ -310,6 +313,7 @@ export function FeedScreen() {
             <MarketCardView
               key={m.id}
               market={m}
+              marketOnly={sort === 'friends'}
               categoryLabel={labels.get(m.category) ?? m.category}
               position={positions[m.id]}
               pending={pendingId === m.id}

@@ -18,6 +18,7 @@ interface MarketCardViewProps {
   /** Own position learned from a trade in this session, if any. */
   position?: Position | null;
   pending?: boolean;
+  marketOnly?: boolean;
   /** Pause before the sparkline draws, ms (the feed cascade). */
   drawDelay?: number;
   onTrade: (market: MarketCard, side: Side) => void;
@@ -32,6 +33,7 @@ export const MarketCardView = memo(function MarketCardView({
   metaSuffix = '',
   position,
   pending = false,
+  marketOnly = false,
   drawDelay = 0,
   onTrade,
   onStar,
@@ -82,7 +84,7 @@ export const MarketCardView = memo(function MarketCardView({
         </Link>
       </h2>
 
-      {market.submarkets && market.submarkets.length > 0 ? (
+      {marketOnly ? null : market.submarkets && market.submarkets.length > 0 ? (
         <MultiCardContent
           market={market}
           submarkets={market.submarkets}

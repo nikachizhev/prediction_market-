@@ -23,7 +23,7 @@ describe('feed history filters', () => {
   it('uses For You only for a new feed or an unknown sort', () => {
     expect(readFeedFilters(new URLSearchParams()).sort).toBe('recommended');
     expect(readFeedFilters(new URLSearchParams('sort=unknown')).sort).toBe('recommended');
-    for (const sort of ['hot', 'new', 'soon']) {
+    for (const sort of ['hot', 'new', 'soon', 'friends']) {
       expect(readFeedFilters(new URLSearchParams(`sort=${sort}`)).sort).toBe(sort);
     }
     expect(updateFeedFilter(new URLSearchParams('sort=new'), 'sort', 'recommended').has('sort')).toBe(false);

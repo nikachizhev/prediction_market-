@@ -231,15 +231,22 @@ def markets(request):
     trader = request.trader
     now = timezone.now()
     from ..recommendations import exclude_dismissed, recommended, reason
-    qs = exclude_dismissed(feed_markets(trader), trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
+    sort = request.GET.get("sort", "hot")
+    if sort == "friends":
+        from .social import friend_markets
+        qs = friend_markets(trader)
+    else:
+        qs = feed_markets(trader)
+    qs = exclude_dismissed(qs, trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
     category = request.GET.get("category", "")
     if category:
         qs = qs.filter(category=category)
     query = request.GET.get("q", "").strip()
     if query:
         qs = qs.filter(title__icontains=query)
-    sort = request.GET.get("sort", "hot")
-    if sort == "recommended":
+    if sort == "friends":
+        qs = qs.order_by("-last_friend_trade", "-id")
+    elif sort == "recommended":
         qs = recommended(qs, trader, now)
     elif sort == "new":
         qs = qs.order_by("-created_at", "-id")
@@ -255,8 +262,9 @@ def markets(request):
     total = qs.count()
     items = list(qs[(page - 1) * PAGE: page * PAGE])
     starred = s.starred_ids(trader)
-    sides = s.my_sides(trader, [q.pk for q in items])
-    cards = [s.card(q, starred=starred, now=now, my_side=sides.get(q.pk), trader=trader) for q in items]
+    sides = {} if sort == "friends" else s.my_sides(trader, [q.pk for q in items])
+    cards = [s.card(q, starred=starred, now=now, my_side=sides.get(q.pk),
+                    trader=None if sort == "friends" else trader) for q in items]
     if sort == "recommended":
         for card, question in zip(cards, items):
             card["recommendation_reason"] = reason(question)
@@ -736,7 +744,7 @@ def events(request):
         if isinstance(market_id, bool) or not isinstance(market_id, int):
             raise BadRequest("Укажите рынок.")
         question = get_market(request.trader, market_id)
-        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news") else None}
+        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news", "friends") else None}
         # Suppress refresh/retry bursts; these events never grant coins or rewards.
         from ..models import Event
         if Event.objects.filter(trader=request.trader, name=name, props=props,

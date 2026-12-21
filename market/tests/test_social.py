@@ -115,3 +115,46 @@ def test_created_by_friend_ranked_before_equivalent_market(anya, boris):
     ids = [m["id"] for m in feed["items"]]
     assert ids.index(first.pk) < ids.index(second.pk)
     assert not anya.get("social")[1]["markets"]
+
+
+def test_friend_feed_distinct_filtered_and_anonymous(anya, boris):
+    q = team_market("Финал")
+    a = trader(1001)
+    services.buy(a, q, "yes", 10, friends_counted=True)
+    assert not boris.get("markets", sort="friends")[1]["items"]
+    connect(anya, boris)
+    services.buy(a, q, "no", 10, friends_counted=True)
+    services.buy(a, team_market("Скрытый"), "yes", 10, friends_counted=False)
+    response = boris.get("markets", sort="friends")[1]
+    assert response["total"] == 1
+    row, = response["items"]
+    assert row["id"] == q.pk and row["my_side"] is None
+    assert not {"trades", "friends", "stats", "activity", "last_friend_trade"} & row.keys()
+    assert not boris.get("markets", sort="friends", q="12345")[1]["items"]
+    q.publication_state = "rejected"
+    q.save(update_fields=["publication_state"])
+    assert not boris.get("markets", sort="friends")[1]["items"]
+
+
+def test_friend_feed_chat_requires_access(anya, boris):
+    from market import chats
+    connect(anya, boris)
+    a, b = trader(1001), trader(1002)
+    g = Group.objects.create(kind="chat", name="Команда", code="team", telegram_chat_id=-111)
+    chats.set_membership(g, a, True)
+    q = team_market()
+    q.group = g
+    q.save(update_fields=["group"])
+    services.buy(a, q, "yes", 10, friends_counted=True)
+    assert not boris.get("markets", sort="friends")[1]["items"]
+    chats.set_membership(g, b, True)
+    item, = boris.get("markets", sort="friends")[1]["items"]
+    assert item["id"] == q.pk and item["chat"]["code"] == "team"
+    assert not boris.get("markets", sort="recommended")[1]["items"]
+    assert boris.get(f"social/markets/{q.pk}/votes")[0] == 404
+    b.memberships.filter(group=g).update(checked_at=None)
+    g.bot_active = False
+    g.save(update_fields=["bot_active"])
+    assert not boris.get("markets", sort="friends")[1]["items"]
+    chats.set_membership(g, b, False)
+    assert not boris.get("markets", sort="friends")[1]["items"]

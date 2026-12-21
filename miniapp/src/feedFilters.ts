@@ -1,6 +1,6 @@
 import type { MarketSort } from './api';
 
-const SORTS: MarketSort[] = ['recommended', 'hot', 'new', 'soon'];
+const SORTS: MarketSort[] = ['recommended', 'hot', 'new', 'soon', 'friends'];
 
 export function readFeedFilters(params: URLSearchParams) {
   const value = params.get('sort') as MarketSort;
