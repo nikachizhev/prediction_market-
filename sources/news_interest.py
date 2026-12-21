@@ -105,7 +105,7 @@ def _event(story: Story, now: datetime) -> tuple[int, int]:
         return 0, 0
     elif _CONTEST.search(story.summary):
         intrigue = 25
-    elif _TRACKABLE.search(story.title):
+    elif _TRACKABLE.search(story.title) or story.views is not None:
         intrigue = 19
     elif _SCHEDULED.search(text):
         intrigue = 10
@@ -113,7 +113,7 @@ def _event(story: Story, now: datetime) -> tuple[int, int]:
         return 0, 0
     proximity = _proximity(text, story.published, now)
     # A distant release may still have a measurable short-term milestone such as trailer views.
-    if not proximity and not _TRACKABLE.search(story.title):
+    if not proximity and not (_TRACKABLE.search(story.title) or story.views is not None):
         return 0, 0
     return intrigue, proximity
 

@@ -5,8 +5,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from itertools import combinations
 
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -16,7 +16,7 @@ from market.events import log_event
 from market.models import CATEGORIES, MarketDraft
 from market.similar import THRESHOLD, similarity
 from . import news_audience
-from .news import MAX_AGE, Story, public_link, shortlist, subject
+from .news import MAX_AGE, MAX_STORIES, Story, public_link, shortlist, subject
 
 MAX_DRAFTS = 5
 MAX_PROPOSALS = 2 * MAX_DRAFTS
@@ -25,8 +25,12 @@ PER_CATEGORY = 2
 PROMPT = """Сейчас %(now)s МСК. Подготовь прогнозы для аудитории 18–25 в России.
 Число вариантов — %(pool)s. Для каждого возьми отдельную статью и задай короткий вопрос на русском
 про следующий шаг. Размер выпуска — %(count)s. Остальные варианты нужны на замену.
-Подбери статьи из разных изданий и категорий. В итоговом выпуске максимум один вопрос на издание
-и максимум %(per_category)s на категорию. Для запаса можно повторять издания и категории.
+Выбирай из RSS, Google Trends и YouTube. Время trends — появление запроса в трендах, проверь дату самой статьи.
+Интересны игры, спорт, музыка, кино, технологии, блогеры и мемы. Не заполняй выпуск одной темой.
+Не больше одного вопроса каждого типа про чарты, просмотры, списки желаемого или кассовые сборы.
+Не повторяй один трек, фильм, матч или героя в разных формулировках. Подбери разные издания и категории.
+В итоговом выпуске максимум один вопрос на издание и максимум %(per_category)s на категорию.
+Для запаса можно повторять издания и категории.
 Если подходящих сюжетов мало, верни меньше вариантов. Уже случившееся — только контекст.
 Сначала выбери темы, знакомые без специальных знаний. Нужна интрига, а не утверждённая дата релиза.
 Например, после рекорда первого дня спроси о сборах за выходные. Перед матчем спроси о его исходе.
@@ -43,9 +47,10 @@ interest — предварительная оценка интересност�
 article — целое id из stories. В question до 120 символов повтори имя героя, команды или продукта
 из заголовка, укажи проверяемый порог или событие. category из %(categories)s.
 Закрой приём за разумное время до начала события, минимум через 2 часа от сейчас.
-Итог не раньше закрытия и не позднее 7 суток от сейчас. Обе даты в МСК.
+Итог не раньше закрытия и не позднее %(days)s суток от сейчас. Обе даты в МСК.
 В rules укажи условия ДА и НЕТ, срок, источник проверки и что делать при переносе.
 В source точный HTTPS URL из результатов веб-поиска, где можно будет проверить итог.
+Если прогноз о просмотрах конкретного ролика YouTube, можно указать его video_url из этой же записи.
 Ссылку на исходную новость сервер подставит сам."""
 
 
@@ -61,18 +66,23 @@ def candidates(stories: list[Story], now: datetime) -> list[Story]:
 def request_body(stories: list[Story], now: datetime, count: int) -> dict:
     # Ask for twice the edition size, keeping at least two backups for a single-draft run.
     limit = min(len(stories), max(count + 2, count * 2))
+    titles = list(fd.recent_drafts(now).values_list("title", flat=True))
+    titles.extend(fd.open_feed(now).values_list("title", flat=True)[:fd.PROMPT_TITLES])
     prompt = PROMPT % {
         "now": now.astimezone(fd.MSK).strftime("%Y-%m-%d %H:%M"),
-        "pool": f"8–{limit}" if limit > 8 else f"до {limit}",
+        "days": settings.FEED_DRAFTS_HORIZON_DAYS,
+        "pool": f"{limit - 2}–{limit}" if limit > 8 else f"до {limit}",
         "count": "4–5" if count == MAX_DRAFTS and limit >= MAX_DRAFTS else str(min(count, limit)),
         "per_category": PER_CATEGORY,
         "categories": ", ".join(f"{key} ({label})" for key, label in CATEGORIES),
     }
     return fd.search_payload(prompt, {
-        "open_markets": list(fd.open_feed(now).values_list("title", flat=True)[:fd.PROMPT_TITLES]),
+        "open_markets": titles,
         "stories": [
             {"id": i, "title": s.title, "summary": s.summary, "publisher": s.publisher,
-             "published": s.published.isoformat(), "coverage": s.publishers, "interest": s.interest["total"]}
+             "origin": s.origin, "published": s.published.isoformat(), "coverage": s.publishers,
+             "interest": s.interest["total"],
+             **({"video_url": s.url, "views": s.views} if s.origin == "youtube" else {})}
             for i, s in enumerate(stories, 1)
         ],
     })
@@ -84,12 +94,17 @@ def _validate(item, stories: list[Story], cited: set[str], now: datetime):
         return None, "article"
     story = stories[number - 1]
     proposal = {k: v for k, v in item.items() if k != "article"}
+    # A video is its own verifiable counter. No other story may borrow this exception.
+    question = proposal.get("question")
+    if story.origin == "youtube" and story.views is not None and isinstance(question, str) and _VIEWS.search(question):
+        cited = cited | {story.url}
     fields, reason = fd.check_item(proposal, cited, now)
     if not fields:
         return None, reason
     if not public_link(fields["source_url"]):
         return None, "source"
-    if not now - MAX_AGE < story.published <= now or fields["resolves_at"] > now + timedelta(days=7):
+    horizon = now + timedelta(days=settings.FEED_DRAFTS_HORIZON_DAYS)
+    if not now - MAX_AGE < story.published <= now or fields["resolves_at"] > horizon:
         return None, "stale"
     if fields["closes_at"] < now + timedelta(minutes=90):
         return None, "too_soon"
@@ -100,19 +115,46 @@ def _validate(item, stories: list[Story], cited: set[str], now: datetime):
         return None, "criteria"
     # Never trust a model-supplied headline, timestamp or article URL.
     return dict(fields, news_url=story.url, news_headline=story.title, news_published_at=story.published,
-                news_interest=story.interest), ""
+                news_interest={**story.interest, "origin": story.origin}), ""
+
+
+_QUOTED = re.compile(r'[«“"]([^»”"\n]{3,100})[»”"]')
+_VIEWS = re.compile(r"\bпросмотр\w*", re.I)
+_FORMATS = (
+    re.compile(r"\bчарт\w*|\bтоп\b.*(?:музык|spotify|звук)", re.I),
+    _VIEWS,
+    re.compile(r"\b(?:виш[- ]?лист\w*|wish[- ]?list\w*|спис(?:ок|к\w*) желаемого)", re.I),
+    re.compile(r"\b(?:сбор(?:ы|ов|ам|ами)|кассов\w*|собер[её]т.*(?:прокат|рубл|доллар)\w*)\b", re.I),
+)
+
+
+@dataclass(frozen=True)
+class _Topic:
+    words: frozenset[str]
+    names: frozenset[str]
+
+    @classmethod
+    def from_title(cls, title: str) -> _Topic:
+        names = frozenset(" ".join(n.casefold().replace("ё", "е").split()) for n in _QUOTED.findall(title))
+        return cls(fd.topic(title), names)
+
+    def matches(self, other: _Topic) -> bool:
+        return bool(self.names & other.names) or similarity(self.words, other.words) >= THRESHOLD
 
 
 @dataclass
 class _Candidate:
     fields: dict
-    words: frozenset[str]
+    topic: _Topic
     publisher: str
+    formats: frozenset[int]
 
 
 def _conflict(candidate: _Candidate, batch: tuple[_Candidate, ...]) -> str:
-    if any(similarity(candidate.words, other.words) >= THRESHOLD for other in batch):
+    if any(candidate.topic.matches(other.topic) for other in batch):
         return "similar"
+    if any(candidate.formats & other.formats for other in batch):
+        return "format"
     if any(candidate.publisher == other.publisher for other in batch):
         return "repeat"
     if sum(candidate.fields["category"] == other.fields["category"] for other in batch) >= PER_CATEGORY:
@@ -121,18 +163,35 @@ def _conflict(candidate: _Candidate, batch: tuple[_Candidate, ...]) -> str:
 
 
 def _select(valid: list[_Candidate], count: int) -> tuple[_Candidate, ...]:
-    # A greedy pick can block both a publisher and the last slot in a category.
-    # At most 10 candidates, so even the largest round has only 252 combinations.
-    def rank(batch):
-        return sum(c.fields["news_interest"]["total"] for c in batch), len({c.fields["category"] for c in batch})
+    # At most 20 proposals. Prune incompatible pairs once, then skip branches that cannot match
+    # the current size. A greedy pick can block both a publisher and the last slot in a category.
+    conflicts = [{j for j in range(i) if _conflict(c, (valid[j],))} for i, c in enumerate(valid)]
+    best = ()
+    rank = (0, 0, 0)
+    categories = Counter()
 
-    for size in range(min(count, len(valid)), 0, -1):
-        batches = (batch for batch in combinations(valid, size)
-                   if all(not _conflict(c, batch[:i]) for i, c in enumerate(batch)))
-        best = max(batches, key=rank, default=None)
-        if best:
-            return best
-    return ()
+    def visit(start, indices, points):
+        nonlocal best, rank
+        score = (len(indices), points, len(categories))
+        if score > rank:
+            best, rank = indices, score
+        if len(indices) == count:
+            return
+        for i in range(start, len(valid)):
+            if len(indices) + len(valid) - i < len(best):
+                break
+            fields = valid[i].fields
+            category = fields["category"]
+            if categories[category] >= PER_CATEGORY or not conflicts[i].isdisjoint(indices):
+                continue
+            categories[category] += 1
+            visit(i + 1, (*indices, i), points + fields["news_interest"]["total"])
+            categories[category] -= 1
+            if not categories[category]:
+                del categories[category]
+
+    visit(0, (), 0)
+    return tuple(valid[i] for i in best)
 
 
 def _offer_best(valid: list[_Candidate], count: int, now: datetime, dropped: Counter) -> int:
@@ -162,10 +221,10 @@ def _offer_best(valid: list[_Candidate], count: int, now: datetime, dropped: Cou
     return 0
 
 
-def generate(stories: list[Story], count: int = MAX_DRAFTS) -> dict:
+def prepare(stories: list[Story], count: int) -> dict:
     """One bounded call outside transactions. No publication or debit here."""
-    if not 1 <= count <= MAX_DRAFTS:
-        raise ValueError(f"count must be between 1 and {MAX_DRAFTS}")
+    if not 1 <= count <= MAX_STORIES:
+        raise ValueError(f"count must be between 1 and {MAX_STORIES}")
     if not fd.enabled():
         raise fd.NoAnswer("disabled")
     candidates_now = candidates(stories, timezone.now())
@@ -174,25 +233,40 @@ def generate(stories: list[Story], count: int = MAX_DRAFTS) -> dict:
     if candidates_now:
         message = fd.send_request(request_body(candidates_now, timezone.now(), count))
         now = timezone.now()
-        taken = fd.taken_topics(now)
+        taken = [_Topic.from_title(title) for title in fd.taken_titles(now)]
         cited = _citations(message)
         items = fd.proposed_items(message)
         proposed = len(items)
-        if proposed > MAX_PROPOSALS:
-            dropped["limit"] = proposed - MAX_PROPOSALS
+        cap = min(MAX_STORIES, max(MAX_PROPOSALS, count * 2))
+        if proposed > cap:
+            dropped["limit"] = proposed - cap
         valid = []
-        for item in items[:MAX_PROPOSALS]:
+        for item in items[:cap]:
             fields, reason = _validate(item, candidates_now, cited, now)
             if not fields:
                 dropped[reason] += 1
                 continue
-            words = fd.topic(fields["title"])
-            if any(similarity(words, prior) >= THRESHOLD for prior in taken):
+            topic = _Topic.from_title(fields["title"])
+            if any(topic.matches(prior) for prior in taken):
                 dropped["similar"] += 1
                 continue
-            valid.append(_Candidate(fields, words, fd.source_name(fields["news_url"])))
+            formats = frozenset(i for i, pattern in enumerate(_FORMATS) if pattern.search(fields["title"]))
+            valid.append(_Candidate(fields, topic, fd.source_name(fields["news_url"]), formats))
         offered = _offer_best(valid, count, now, dropped)
-    stats = {"eligible": len(stories), "shortlist": len(candidates_now), "proposed": proposed,
-             "offered": offered, "dropped": dict(dropped)}
+    return {**source_counts(stories), "shortlist": len(candidates_now), "proposed": proposed,
+            "offered": offered, "dropped": dict(dropped),
+            "selected": dict(Counter(s.origin for s in candidates_now))}
+
+
+def source_counts(stories: list[Story]) -> dict[str, int]:
+    sources = Counter(s.origin for s in stories)
+    return {"eligible": len(stories), "rss": sources["rss"], "trends": sources["trends"], "youtube": sources["youtube"]}
+
+
+def generate(stories: list[Story], count: int = MAX_DRAFTS) -> dict:
+    """An explicit sync_news run, independent of the worker's once-per-day claim."""
+    if not 1 <= count <= MAX_DRAFTS:
+        raise ValueError(f"count must be between 1 and {MAX_DRAFTS}")
+    stats = prepare(stories, count)
     log_event(None, "news_drafts_request", stats)
     return stats

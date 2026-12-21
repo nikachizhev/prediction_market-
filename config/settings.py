@@ -178,7 +178,7 @@ FORECAST_BONUS_MIN_TRADE = 10
 # offers up to FEED_DRAFTS_PER_DAY markets about events of the next FEED_DRAFTS_HORIZON_DAYS in the moderation bot.
 FEED_DRAFTS_ENABLED = os.environ.get("FEED_DRAFTS_ENABLED", "0") == "1"
 FEED_DRAFTS_PER_DAY = 8
-# Optional sync_news command. Only operator-configured feeds are fetched, never article pages.
+# The morning batch and manual commands fetch these feeds, never article pages.
 NEWS_FEEDS = tuple(url.strip() for url in os.environ.get(
     "NEWS_FEEDS",
     "https://www.championat.com/rss/news/,https://www.film.ru/rss.xml,https://rss.stopgame.ru/rss_news.xml,"
@@ -189,7 +189,7 @@ FEED_DRAFTS_TRENDS_URL = os.environ.get("FEED_DRAFTS_TRENDS_URL", "https://trend
 # YouTube trending in FEED_DRAFTS_YOUTUBE_REGION (YouTube Data API v3, public data, 1 quota unit a day); no key — none.
 YOUTUBE_API_KEY = os.environ.get("YOUTUBE_API_KEY", "").strip()
 FEED_DRAFTS_YOUTUBE_REGION = "RU"
-FEED_DRAFTS_HORIZON_DAYS = 14
+FEED_DRAFTS_HORIZON_DAYS = 7
 FEED_DRAFTS_HOUR = 9
 FEED_DRAFTS_HOURS = 48          # a draft not used by then expires
 FEED_DRAFTS_TIMEOUT = 180       # seconds: one answer with search and up to ~25 markets; AI_RESOLVE_TIMEOUT is too short
