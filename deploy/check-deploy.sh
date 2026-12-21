@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
 # Can this commit go to the server? Called by deploy-server.sh before anything is built or copied:
-#   bash deploy/check-deploy.sh <ref> <live revision, empty if none>
+#   bash deploy/check-deploy.sh <ref> "<the server's REVISION file, empty if none>"
 # Two rules (21.12.2026: a deploy from a stale checkout wiped commits that were live but never pushed):
 #   1. Deploy exactly what the team has: the ref contains all of origin/main and is itself pushed to origin/main.
-#   2. Never take back what is live: the commit on the server is part of the ref.
+#   2. Never take back what is live: the commit on the server is part of the ref, and so is every patch put on top
+#      by hand — REVISION lines «+ <commit> <subject>» (21.12.2026: a news fix went live that way, outside main).
 # DEPLOY_FORCE=1 skips both — for a deliberate rollback only, and say so to the team.
 set -euo pipefail
 
 REF="$1"
-LIVE="${2:-}"
+# the deployed commit (first word of the first line) and the patches on top («+ <commit>» lines)
+LIVE="$(printf '%s\n' "${2:-}" | sed -n -e '1s/^\([0-9a-f]\{7,40\}\).*/\1/p' -e 's/^+ \([0-9a-f]\{7,40\}\).*/\1/p')"
 TARGET="$(git rev-parse "$REF^{commit}")"
 fail() { echo "СТОП: $*" >&2; [ "${DEPLOY_FORCE:-}" = 1 ] && { echo "DEPLOY_FORCE=1 — выкатываю всё равно." >&2; return 0; }; exit 1; }
 
@@ -23,11 +25,14 @@ else
 	fail "не удалось подтянуть origin/main — не могу проверить, что выкатываю то же, что у команды."
 fi
 
-if [ -n "$LIVE" ]; then
-	if ! git cat-file -e "$LIVE^{commit}" 2>/dev/null; then
-		fail "на сервере коммит $LIVE, которого у тебя нет: его выкатили с другой машины и не запушили. Попроси запушить, влей его и выкатывай."
-	elif ! git merge-base --is-ancestor "$LIVE" "$TARGET"; then
-		fail "на сервере $LIVE, а в $REF его нет — выкатка откатит то, что уже работает. Влей его в main."
+for rev in $LIVE; do
+	git cat-file -e "$rev^{commit}" 2>/dev/null || git fetch -q origin 2>/dev/null || true
+	if ! git cat-file -e "$rev^{commit}" 2>/dev/null; then
+		fail "на сервере коммит $rev, которого у тебя нет: его выкатили с другой машины и не запушили. Попроси запушить, влей его и выкатывай."
+	elif ! git merge-base --is-ancestor "$rev" "$TARGET"; then
+		where="$(git branch -r --contains "$rev" 2>/dev/null | head -3 | xargs)"
+		fail "на сервере работает $rev ($(git log -1 --format=%s "$rev")), а в $REF его нет — выкатка откатит его. Влей его в main${where:+ (он в $where)}."
 	fi
-fi
-echo "Проверка выкатки: $REF содержит origin/main и то, что на сервере (${LIVE:-пусто})."
+done
+summary="$(echo $LIVE | tr ' ' ',')"
+echo "Проверка выкатки: $REF содержит origin/main и всё, что на сервере (${summary:-пусто})."

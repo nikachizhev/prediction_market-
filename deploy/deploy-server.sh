@@ -21,7 +21,7 @@ REV="$(git rev-parse --short "$REF^{commit}")"
 [ "$(git config core.hooksPath || true)" = ".githooks" ] || git config core.hooksPath .githooks
 
 echo "==> Checking $REF against origin/main and the server"
-LIVE="$(ssh "$SERVER" "cut -d' ' -f1 $APP/REVISION 2>/dev/null" || true)"
+LIVE="$(ssh "$SERVER" "cat $APP/REVISION 2>/dev/null" || true)"
 bash deploy/check-deploy.sh "$REF" "$LIVE"
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
