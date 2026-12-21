@@ -13,7 +13,7 @@ type Purchase = {
   side: 'yes' | 'no'; amount: string; at: string; shared: boolean; counted: boolean;
 };
 type Stream = { activity: Purchase[] };
-type Network = { markets: {id: number; title: string}[]; people: (User & { state: State })[] };
+type Network = { people: (User & { state: State })[] };
 type Profile = {
   state: State; profit: string; count: number; correct: number;
   created: { id: number; title: string }[];
@@ -48,7 +48,7 @@ function useSocial<T>(path: string, revision?: string) {
 }
 
 export function FriendLink() {
-  return <Link className="social-link" to="/friends">Друзья · Заявки и прогнозы <span>→</span></Link>;
+  return <Link className="social-link" to="/friends">Друзья и заявки <span>→</span></Link>;
 }
 
 function summary(p: Purchase) {
@@ -93,9 +93,6 @@ export function Friends() {
         {list.map(p => <Link key={p.id} to={`/trader/${p.id}`}>{p.name} · №{p.id} →</Link>)}
       </section>;
     })}
-    {data && <section className="card social"><strong>Рынки с прогнозами друзей</strong>
-      {!data.markets.length && <span className="sub">Пока нет рынков с прогнозами друзей.</span>}
-      {data.markets.map(m => <Link className="social-row" key={m.id} to={`/market/${m.id}`}>{m.title} ↗</Link>)}</section>}
   </div>;
 }
 

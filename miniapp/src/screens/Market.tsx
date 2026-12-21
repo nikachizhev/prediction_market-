@@ -471,7 +471,6 @@ export function MarketScreen() {
           </div>
         </div>
 
-        {!m.chat && <MarketFriends key={m.id} id={m.id} spent={JSON.stringify(m.submarkets?.map(s => s.my_position?.spent) ?? m.my_position?.spent)} />}
         {view.phase === 'closed' && (
           <section className="card mk-section" aria-label="Ждём итог">
             <span className="mk-section-title">Приём прогнозов закрыт</span>
@@ -653,6 +652,8 @@ export function MarketScreen() {
         <TopMovesSection moves={multiTopMoves} />
 
         <TradesSection trades={multiTrades} />
+
+        {!m.chat && <MarketFriends key={m.id} id={m.id} spent={JSON.stringify(m.submarkets?.map(s => s.my_position?.spent) ?? m.my_position?.spent)} />}
 
         {!m.is_creator && (
           <button type="button" className="mk-link-button" onClick={() => setReportOpen(true)}>

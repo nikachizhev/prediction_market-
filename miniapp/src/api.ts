@@ -356,7 +356,7 @@ export interface NoticesResponse {
   unread: number;
 }
 
-export type MarketSort = 'recommended' | 'hot' | 'new' | 'soon';
+export type MarketSort = 'recommended' | 'hot' | 'new' | 'soon' | 'friends' | 'archive';
 export type HistoryPeriod = 'd' | 'w' | 'm' | 'all';
 
 export interface MineResponse {

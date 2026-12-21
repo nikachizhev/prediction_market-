@@ -90,7 +90,7 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 | `GET /api/me` | — | `Me` |
 | `PATCH /api/me` | `{pseudonym?, show_real_name?, onboarded?, interests?: string[]}` — `interests` только из ключей категорий | `Me` |
 | `GET /api/categories` | — | `{slug, label}[]`: games «Игры», study «Учёба», tech «Технологии», sport «Спорт», fun «Фан» (weather «Погода» убрана 28.10.2026) |
-| `GET /api/markets` | `?category=&q=&sort=recommended\|hot\|new\|soon&page=` (20 на страницу) | `{items: MarketCard[], next_page: number \| null, total: number}` |
+| `GET /api/markets` | `?category=&q=&sort=recommended\|hot\|new\|soon\|friends\|archive&page=` (20 на страницу) | `{items: MarketCard[], next_page: number \| null, total: number}` |
 | `GET /api/news` | `?view=active\|mine\|results` (по умолчанию `active`) | `{items: NewsItem[]}` — до 100 [прогнозов по новостям](prediction-news.md). Неизвестный режим возвращает 400 |
 | `GET /api/markets/{id}` | — | `MarketDetail` |
 | `GET /api/markets/{id}/history` | `?period=d\|w\|m\|all` | `{points: {t: string, p: number}[]}` |
@@ -504,6 +504,8 @@ interface WheelState {
 
 
 ### Друзья в Mini App
+
+- `GET /api/markets?sort=friends` — доступные рынки по последней учитываемой покупке друга, с поиском, категориями и страницами. Закрытые чаты проверяются через членство. Данные ставок друзей в карточку не входят.
 
 - `GET /api/social` — друзья, заявки и последние 50 рынков с прогнозами друзей без раскрытия участников и ставок. Рефералы остаются в рейтинге, доступа к покупкам это не даёт.
 - `GET /api/social/people/{id}` — связь, статистика и публичные рынки автора. `POST` с `action: request | accept | remove`. Ссылка `startapp=friend_{id}` только открывает профиль.

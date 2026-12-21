@@ -244,7 +244,7 @@ def buy(trader: Trader, question: Question, side: str, amount: Decimal | float |
         trader=trader, question=question, side=side, shares=q["shares"], cost=q["cost"], fee=q["fee"],
         prob_before=q["prob_before"], prob_after=q["new_prob"],
         request_key=request_key, requested_amount=amount,
-        friends_counted=friends_counted and question.group_id is None,
+        friends_counted=friends_counted,
     )
     question.save(update_fields=["q_yes", "q_no", "pool_yes", "pool_no", "fee_pool"])
     pos.save()
