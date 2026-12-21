@@ -4,8 +4,8 @@ from market import feed_drafts
 
 
 class Command(BaseCommand):
-    help = ("Ask the model for feed drafts right now (spec E9.6) and send them to the moderators, "
-            "on top of the daily request. Costs one model request with web search (~$0.05).")
+    help = ("Prepare a ranked edition for moderators, independent of the daily request. "
+            "Makes one paid request if there are eligible stories.")
 
     def add_arguments(self, parser):
         parser.add_argument("--count", type=int, default=10, help=f"drafts to keep, 1..{feed_drafts.MANUAL_MAX}")
@@ -19,6 +19,6 @@ class Command(BaseCommand):
             raise CommandError("Черновики выключены: нужны FEED_DRAFTS_ENABLED=1 и AI_RESOLVE_API_KEY.") from None
         if props.get("result") != "ok":
             raise CommandError(f"Модель не дала годного ответа: {props.get('reason')}")
-        self.stdout.write(f"Черновиков: {props['offered']}, отброшено: {props['dropped']}; "
-                          f"трендов Google: {props['trends']}, YouTube: {props['youtube']}. "
-                          "Бот модерации пришлёт их в течение минуты.")
+        self.stdout.write(f"RSS {props['rss']}, статей Google Trends {props['trends']}, видео YouTube {props['youtube']}. "
+                          f"Отобрано {props['shortlist']}, вариантов {props['proposed']}. "
+                          f"Черновиков: {props['offered']}, отброшено: {props['dropped']}.")

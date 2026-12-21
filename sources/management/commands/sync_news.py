@@ -2,11 +2,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from market import feed_drafts
-from sources import news, news_drafts, news_interest
+from sources import news, news_drafts, news_inputs, news_interest
 
 
 class Command(BaseCommand):
-    help = "Read fresh RSS/Atom stories and offer news drafts to moderators. --preview skips AI and all writes."
+    help = "Rank RSS, Google Trends and YouTube for moderators. --preview skips AI and all writes."
 
     def add_arguments(self, parser):
         parser.add_argument("--preview", action="store_true")
@@ -21,16 +21,18 @@ class Command(BaseCommand):
             raise CommandError("--with-history применяется только вместе с --preview.")
         if not preview and not feed_drafts.enabled():
             raise CommandError("Нужны FEED_DRAFTS_ENABLED=1 и ключ AI_RESOLVE_API_KEY или LLM_API_KEY.")
-        stories = news.collect(timezone.now())
+        stories = news_inputs.collect(timezone.now())
         if preview:
             now = timezone.now()
             selected = (news_drafts.candidates(stories, now) if with_history else news.shortlist(stories, now=now))
-            self.stdout.write(f"За сутки прошло фильтры {len(stories)}, в подборке {len(selected)}.")
+            counts = news_drafts.source_counts(stories)
+            self.stdout.write(f"За сутки прошло фильтры {len(stories)}, в подборке {len(selected)}. "
+                              f"RSS {counts['rss']}, Google Trends {counts['trends']}, YouTube {counts['youtube']}.")
             if not with_history:
                 self.stdout.write("Без истории. Оценка аудитории 8/15. Для полной оценки добавьте --with-history.")
             for story in selected:
                 stamp = story.published.astimezone(feed_drafts.MSK).strftime("%d.%m %H:%M")
-                self.stdout.write(f"{story.interest['total']}/100  {stamp} МСК  {story.publisher}  {story.title}\n"
+                self.stdout.write(f"{story.interest['total']}/100  {stamp} МСК  {story.origin}  {story.publisher}  {story.title}\n"
                                   f"  {news_interest.describe(story.interest)}\n  {story.url}")
             return
         try:
