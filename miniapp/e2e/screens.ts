@@ -13,6 +13,7 @@ export interface Screen {
 export const screens: Screen[] = [
   { id: 'feed', title: 'Лента', path: () => '/' },
   { id: 'market', title: 'Рынок', path: (m) => `/market/${m.market}` },
+  { id: 'multi-market', title: 'Мультирынок', path: (m) => `/market/${m.multiMarket}` },
   {
     id: 'trade',
     title: 'Окно ставки',

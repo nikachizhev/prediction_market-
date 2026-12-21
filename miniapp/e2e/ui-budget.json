@@ -102,5 +102,13 @@
     "primary": 1,
     "small": 0,
     "words": 164
+  },
+  "multi-market": {
+    "title": "Мультирынок",
+    "firstScreen": 12,
+    "total": 18,
+    "primary": 0,
+    "small": 5,
+    "words": 100
   }
 }

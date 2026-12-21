@@ -13,8 +13,8 @@ export const FIXTURES = path.join(import.meta.dirname, 'fixtures', 'api.json');
 export interface Fixtures {
   /** The page clock is frozen at this moment, so deadlines and the giveaway look as when recorded. */
   capturedAt: string;
-  /** Ids the screens open: a market to forecast on and another trader's profile. */
-  meta: { market: number; trader: number };
+  /** Ids the screens open: a binary market, a multiple-choice market and another trader's profile. */
+  meta: { market: number; multiMarket: number; trader: number };
   /** «GET /markets?sort=hot» → the recorded answer. */
   responses: Record<string, { status: number; body: unknown }>;
 }
@@ -117,8 +117,9 @@ export async function prepareCapture(request: APIRequestContext): Promise<Fixtur
     };
   };
   type Card = { id: number; status: string; submarkets?: unknown[]; my_side?: string | null };
-  const openMarkets = async (call: ReturnType<typeof as>) => ((await call('get', '/markets?sort=hot')).items as Card[])
-    .filter((m) => m.status === 'open' && !m.submarkets?.length);
+  const allOpen = async (call: ReturnType<typeof as>) => ((await call('get', '/markets?sort=hot')).items as Card[])
+    .filter((m) => m.status === 'open');
+  const openMarkets = async (call: ReturnType<typeof as>) => (await allOpen(call)).filter((m) => !m.submarkets?.length);
   const forecast = (call: ReturnType<typeof as>, market: number, side: 'yes' | 'no', amount: string) =>
     call('post', `/markets/${market}/buy`, { side, amount, request_key: crypto.randomUUID() });
 
@@ -137,5 +138,23 @@ export async function prepareCapture(request: APIRequestContext): Promise<Fixtur
   await friend('patch', '/me', { onboarded: true });
   if (!(await openMarkets(friend)).some((m) => m.my_side)) await forecast(friend, open[1].id, 'no', '40');
 
-  return { market: open[0].id, trader: friendMe.id };
+  let multi = (await allOpen(me)).find((m) => m.submarkets?.length);
+  if (!multi) {
+    const closes = new Date(Date.now() + 5 * 86400_000);
+    const resolves = new Date(closes.getTime() + 12 * 3600_000);
+    const created = (await friend('post', '/markets', {
+      title: 'Защита кончится до …',
+      criteria: 'По часам в аудитории, когда выступит последняя команда.',
+      category: 'study',
+      closes_at: closes.toISOString(),
+      resolves_at: resolves.toISOString(),
+      options: ['до 20:00', 'до 21:00', 'до 22:00'],
+    })) as { market?: Card };
+    if (created.market?.status === 'open') multi = created.market;
+  }
+  if (!multi) {
+    throw new Error('В базе для записи нет открытого мультирынка: создайте его или отключите премодерацию при записи.');
+  }
+
+  return { market: open[0].id, multiMarket: multi.id, trader: friendMe.id };
 }
