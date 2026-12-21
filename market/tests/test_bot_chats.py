@@ -441,7 +441,7 @@ def test_new_market_queued_once_and_sent_without_names(bot):
     first = bot_chats.tick(now)
     second = bot_chats.tick(now + timedelta(minutes=1))
     assert first["queued"] == 1 and first["sent"] == 1 and second["queued"] == 0 and second["sent"] == 0
-    post = ChatPost.objects.get()
+    post = ChatPost.objects.get(group=group, key=f"new:{market.pk}")
     assert post.key == f"new:{market.pk}" and post.status == ChatPost.Status.SENT
     (sent,) = bot.sent("sendMessage", CHAT)
     assert "Новый рынок" in sent["text"] and "«Перенесут ли коллоквиум?»" in sent["text"]
@@ -462,7 +462,7 @@ def test_frozen_chat_gets_no_posts(bot):
     group = chat()
     market = chat_market(group, make("Автор"), announce=True)
     bot_chats.tick(msk(3))  # queued during the quiet hours
-    assert ChatPost.objects.get().status == ChatPost.Status.QUEUED
+    assert ChatPost.objects.get(group=group, key=f"new:{market.pk}").status == ChatPost.Status.QUEUED
     Group.objects.filter(pk=group.pk).update(bot_active=False)
     finish(market, "yes")
     done = bot_chats.tick(msk(10))
@@ -524,10 +524,10 @@ def test_daily_cap_postpones_results_and_drops_the_rest(bot):
 @pytest.mark.django_db
 def test_quiet_hours_wait_until_nine(bot):
     group = chat()
-    chat_market(group, make("Автор"), announce=True)
+    market = chat_market(group, make("Автор"), announce=True)
     done = bot_chats.tick(msk(23, 30))
     assert done["queued"] == 1 and done["postponed"] == 1 and not bot.calls
-    assert ChatPost.objects.get().send_after == msk(9, days=1)
+    assert ChatPost.objects.get(group=group, key=f"new:{market.pk}").send_after == msk(9, days=1)
     assert bot_chats.tick(msk(8, 59, days=1))["sent"] == 0
     assert bot_chats.tick(msk(9, 0, days=1))["sent"] == 1
 
