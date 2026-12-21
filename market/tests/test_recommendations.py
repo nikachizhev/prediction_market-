@@ -58,15 +58,41 @@ def test_bought_and_skewed_markets_go_lower_but_remain_visible(viewer, sign):
     assert set(ids(viewer, sort="hot")) == {fresh.pk, skewed.pk, previous.pk}
 
 
-def test_own_and_closed_markets_go_after_open_candidates(viewer):
+def test_recommendations_rank_own_markets_last_and_exclude_closed(viewer):
     trader = Trader.objects.get(telegram_chat_id=9001)
     open_market = make_market("Open")
-    make_market("Own", creator=trader)
+    own = make_market("Own", creator=trader)
     make_market("Closed", status="closed")
     expired = make_market("Expired")
     expired.deadline = timezone.now()-timedelta(seconds=1)
     expired.save()
-    assert ids(viewer, sort="recommended")[0] == open_market.pk
+    assert ids(viewer, sort="recommended") == [open_market.pk, own.pk]
+
+
+def test_archive_partition_before_pagination(viewer):
+    active = make_market("Active")
+    unlimited = make_market("Unlimited")
+    Question.objects.filter(pk=unlimited.pk).update(deadline=None)
+    expired = make_market("Expired")
+    Question.objects.filter(pk=expired.pk).update(deadline=timezone.now())
+    closed = [make_market("Closed", status="closed", resolution_state=state)
+              for state in ("", "pending", "disputed")]
+    resolved = make_market("Resolved", status="resolved", outcome="no")
+    cancelled = make_market("Cancelled", status="annulled")
+    for sort in ("recommended", "new", "hot"):
+        assert set(ids(viewer, sort=sort)) == {active.pk, unlimited.pk}
+    assert ids(viewer, sort="soon") == [active.pk]
+    rows = viewer.get("markets", sort="archive")[1]["items"]
+    assert {row["id"]: row["status"] for row in rows} == {
+        expired.pk: "closed", closed[0].pk: "closed", closed[1].pk: "pending",
+        closed[2].pk: "disputed", resolved.pk: "resolved", cancelled.pk: "annulled",
+    }
+    assert ids(viewer, sort="archive", q="Resolved") == [resolved.pk]
+    for i in range(18):
+        make_market(f"Finished {i}", status="closed")
+    result = viewer.get("markets", sort="archive")[1]
+    assert (result["total"], len(result["items"]), result["next_page"]) == (24, 20, 2)
+    assert len(set(ids(viewer, sort="archive") + ids(viewer, sort="archive", page=2))) == 24
 
 
 def test_dismiss_is_personal_idempotent_and_reversible(viewer, client):

@@ -152,9 +152,14 @@ def test_friend_feed_chat_requires_access(anya, boris):
     assert item["id"] == q.pk and item["chat"]["code"] == "team"
     assert not boris.get("markets", sort="recommended")[1]["items"]
     assert boris.get(f"social/markets/{q.pk}/votes")[0] == 404
+    q.status = "closed"
+    q.save(update_fields=["status"])
+    assert not boris.get("markets", sort="friends")[1]["items"]
+    assert boris.get("markets", sort="archive")[1]["items"][0]["id"] == q.pk
     b.memberships.filter(group=g).update(checked_at=None)
     g.bot_active = False
     g.save(update_fields=["bot_active"])
     assert not boris.get("markets", sort="friends")[1]["items"]
+    assert not boris.get("markets", sort="archive")[1]["items"]
     chats.set_membership(g, b, False)
-    assert not boris.get("markets", sort="friends")[1]["items"]
+    assert not boris.get("markets", sort="archive")[1]["items"]

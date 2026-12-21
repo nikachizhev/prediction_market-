@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q
+from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.http.response import HttpResponseBase
 from django.utils import timezone
@@ -232,19 +233,30 @@ def markets(request):
     now = timezone.now()
     from ..recommendations import exclude_dismissed, recommended, reason
     sort = request.GET.get("sort", "hot")
-    if sort == "friends":
+    accepting = Q(status=Question.Status.OPEN) & (Q(deadline=None) | Q(deadline__gt=now))
+    if sort == "archive":
+        qs = visible_questions(trader).filter(
+            kind=Question.Kind.LMSR, parent=None, hidden_at=None,
+        ).exclude(accepting).select_related("group")
+        groups = chats.chats_of(trader).filter(pk__in=qs.values("group_id"))
+        allowed = [g.pk for g in groups if chats.check_member(trader, g, require_fresh=True)]
+        qs = qs.filter(~Q(group__kind="chat") | Q(group_id__in=allowed))
+    elif sort == "friends":
         from .social import friend_markets
         qs = friend_markets(trader)
     else:
         qs = feed_markets(trader)
-    qs = exclude_dismissed(qs, trader).filter(status__in=[Question.Status.OPEN, Question.Status.CLOSED])
+    if sort != "archive":
+        qs = exclude_dismissed(qs, trader).filter(accepting)
     category = request.GET.get("category", "")
     if category:
         qs = qs.filter(category=category)
     query = request.GET.get("q", "").strip()
     if query:
         qs = qs.filter(title__icontains=query)
-    if sort == "friends":
+    if sort == "archive":
+        qs = qs.order_by(Coalesce("deadline", "resolved_at", "created_at").desc(), "-id")
+    elif sort == "friends":
         qs = qs.order_by("-last_friend_trade", "-id")
     elif sort == "recommended":
         qs = recommended(qs, trader, now)
@@ -744,7 +756,7 @@ def events(request):
         if isinstance(market_id, bool) or not isinstance(market_id, int):
             raise BadRequest("Укажите рынок.")
         question = get_market(request.trader, market_id)
-        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news", "friends") else None}
+        props = {"market": question.pk, "sort": props.get("sort") if props.get("sort") in ("recommended", "hot", "new", "soon", "news", "friends", "archive") else None}
         # Suppress refresh/retry bursts; these events never grant coins or rewards.
         from ..models import Event
         if Event.objects.filter(trader=request.trader, name=name, props=props,
