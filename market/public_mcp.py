@@ -10,7 +10,7 @@ from django.db.models import Count, F, Max, Q
 from django.utils import timezone
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import Field
+from pydantic import AwareDatetime, Field
 
 from .access import visible_questions
 from .models import Question, Trade
@@ -128,7 +128,7 @@ def _list_deadlines(category, hours, limit):
 
 
 def build_server():
-    from .mcp_insights import related, surprises
+    from .mcp_insights import compare, related, surprises
     from .mcp_history import get_history
     from .mcp_movers import list_movers
 
@@ -198,5 +198,16 @@ def build_server():
     ) -> dict[str, object]:
         """Rank resolved public markets and options where the winner was below 50% at the betting deadline."""
         return await asyncio.to_thread(surprises, days, min_trades, limit)
+
+    @server.tool(annotations=readonly)
+    async def compare_markets(
+        market_ids: Annotated[list[Annotated[int, Field(ge=1, le=2**63 - 1)]], Field(min_length=2, max_length=10)],
+        as_of: AwareDatetime | None = None,
+    ) -> dict[str, object]:
+        """Compare public market prices and cumulative activity at one timestamp. Metadata is current."""
+        moment = as_of or timezone.now()
+        if moment > timezone.now():
+            raise ValueError("as_of must not be in the future")
+        return await asyncio.to_thread(compare, market_ids, moment)
 
     return server

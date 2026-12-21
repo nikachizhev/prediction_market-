@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets", "list_surprising_resolutions"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers", "list_market_deadlines", "find_related_markets", "list_surprising_resolutions", "compare_markets"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -251,3 +251,26 @@ def test_surprises_use_winning_side_price_at_deadline():
     assert entry["outcome"] == "no"
     assert entry["winning_probability_at_close"] == round(1 - second.prob_after, 6)
     assert (entry["trade_count_at_close"], entry["participant_count_at_close"]) == (2, 1)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_compare_uses_same_cutoff_and_hides_non_public_ids():
+    now = timezone.now()
+    trader = Trader.objects.create(name="Trader")
+    market = Question.objects.create(title="Older")
+    Question.objects.filter(pk=market.pk).update(created_at=now-timedelta(days=2))
+    early = services.buy(trader, market, "yes", 20)
+    Trade.objects.filter(pk=early.pk).update(created_at=now-timedelta(days=1))
+    services.buy(trader, market, "no", 20)
+    young = Question.objects.create(title="Newer")
+    hidden = Question.objects.create(title="Hidden", hidden_at=now)
+    ids = [market.pk, young.pk, hidden.pk]
+    _, results = invoke(("compare_markets", {"market_ids": ids, "as_of": (now-timedelta(hours=1)).isoformat()}),
+                        ("compare_markets", {"market_ids": ids, "as_of": "2020-01-01T12:00:00"}),
+                        ("compare_markets", {"market_ids": ids, "as_of": (now+timedelta(days=1)).isoformat()}))
+    first, second, third = results[0].structuredContent["markets"]
+    assert first["market"]["probability_yes"] == round(early.prob_after, 6)
+    assert first["market"]["trade_count"] == 1
+    assert second["market"]["probability_yes"] is None
+    assert third["market"] is None
+    assert results[1].isError and results[2].isError
