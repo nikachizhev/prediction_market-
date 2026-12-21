@@ -18,5 +18,11 @@ staticfiles/
 # Mini App frontend
 miniapp/node_modules
 miniapp/dist/
+
+# Local QA reports
+/.coverage
+/.coverage.*
+/.hypothesis/
+/reports/
 miniapp/test-results/
 miniapp/playwright-report/

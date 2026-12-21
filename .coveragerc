@@ -1,0 +1,28 @@
+[run]
+branch = True
+relative_files = True
+source = .
+omit =
+    */migrations/*
+    */tests/*
+    */tests.py
+    */test_*.py
+    config/*settings.py
+
+[report]
+include =
+    market/*
+    abmock/*
+    config/*
+    sources/*
+show_missing = True
+precision = 2
+
+[html]
+directory = reports/backend/html
+
+[xml]
+output = reports/backend/cobertura.xml
+
+[json]
+output = reports/backend/coverage.json

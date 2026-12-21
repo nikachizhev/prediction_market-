@@ -36,7 +36,7 @@ git config core.hooksPath .githooks
 
 ## Mini App в настоящем Telegram
 
-Mini App — это SPA из папки `miniapp/` (React + Vite + TypeScript). Django отдаёт собранное приложение по адресу `SITE_URL/app/`, API — по `/api/` (контракт — [docs/api.md](api.md)). Нужен Node.js 18+.
+Mini App — это SPA из папки `miniapp/` (React + Vite + TypeScript). Django отдаёт собранное приложение по адресу `SITE_URL/app/`, API — по `/api/` (контракт — [docs/api.md](api.md)). Нужен Node.js 20.19+ или 22.12+.
 
 **1. Сборка и данные.**
 

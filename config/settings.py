@@ -1,14 +1,28 @@
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from django.core.exceptions import ImproperlyConfigured
 
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
-SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "dev-insecure-key-change-me")
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
-ALLOWED_HOSTS = ["*"]
+SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "")
+if DEBUG:
+    SECRET_KEY = SECRET_KEY or "dev-insecure-key-change-me"
+    ALLOWED_HOSTS = ["*"]
+else:
+    if len(SECRET_KEY) < 50 or len(set(SECRET_KEY)) < 5 or SECRET_KEY.startswith("django-insecure-"):
+        raise ImproperlyConfigured("Set a strong, persistent DJANGO_SECRET_KEY before deployment.")
+    _origin = urlsplit(SITE_URL)
+    if (_origin.scheme != "https" or not _origin.hostname or _origin.username is not None
+            or _origin.path or _origin.query or _origin.fragment):
+        raise ImproperlyConfigured("SITE_URL must be the public HTTPS origin.")
+    ALLOWED_HOSTS = [_origin.hostname, "localhost", "127.0.0.1", "[::1]"]
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -263,10 +277,15 @@ TELEGRAM_INIT_DATA_MAX_AGE = 24 * 3600
 # HTTP(S) proxy for Bot API calls of both bots, e.g. http://proxy-gw.vmaas.internal:3128 on a VM
 # without direct access to api.telegram.org. Empty: connect directly. The public bot ignores HTTPS_PROXY.
 TELEGRAM_PROXY = os.environ.get("TELEGRAM_PROXY", "").strip()
-SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
-# Production runs behind a TLS-terminating reverse proxy (Caddy, see deploy/).
 CSRF_TRUSTED_ORIGINS = [SITE_URL] if SITE_URL.startswith("https://") else []
+# Caddy terminates TLS and sets X-Forwarded-Proto. Gunicorn listens on loopback.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+SECURE_SSL_REDIRECT = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG
+CSRF_COOKIE_SECURE = not DEBUG
+SECURE_HSTS_SECONDS = 0 if DEBUG else 3600
+# Prometheus scrapes the token-protected endpoint directly on 127.0.0.1.
+SECURE_REDIRECT_EXEMPT = [r"^metrics$"]
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))

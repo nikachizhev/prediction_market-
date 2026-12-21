@@ -8,6 +8,7 @@
 #                          of tap targets and text in miniapp/e2e/ui-budget.json (docs/development.md)
 #   backend:check          manage.py check, migration check, pytest on in-memory SQLite
 #   backend:test-postgres  pytest on PostgreSQL 17 (row-lock tests that SQLite skips) + ffmpeg chart tests
+#   security:*             secret detection, dependency audits, static analysis and Django deploy checks
 #   backend:static         collectstatic as on the server  -> artifact staticfiles/
 #
 # Tool versions follow the project: Python 3.12 (CLAUDE.md, deploy/observability/Dockerfile),
@@ -23,6 +24,7 @@ workflow:
       when: never
     # Pushes to main.
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+    - if: $CI_COMMIT_TAG =~ /^defense-v[0-9]+$/
     # Manual "Run pipeline" from Build -> Pipelines.
     - if: $CI_PIPELINE_SOURCE == "web"
 
@@ -71,12 +73,20 @@ miniapp:build:
     - node --version && npm --version
     - cd miniapp
     - npm ci --no-audit --no-fund
-    - npm test -- --run
+    - npm run test:coverage -- --reporter=default --reporter=junit --outputFile.junit=../reports/vitest.xml
     # "build" runs tsc --noEmit, then vite build into miniapp/dist.
     - npm run build
+  coverage: '/Lines\s*:\s*[0-9.]+%/'
   artifacts:
     name: "miniapp-dist-$CI_COMMIT_SHORT_SHA"
-    paths: [miniapp/dist/]
+    reports:
+      junit: reports/vitest.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/miniapp/cobertura-coverage.xml
+    paths:
+      - miniapp/dist/
+      - reports/miniapp/
     expire_in: 30 days
 
 # Interface density: the dist/ of miniapp:build, recorded API answers, no backend and no network.
@@ -110,11 +120,22 @@ backend:check:
   script:
     - python manage.py check
     - python manage.py makemigrations --check --dry-run --settings=config.test_settings
-    - python -m pytest --ds=config.test_settings -q -p no:cacheprovider --junitxml=report-sqlite.xml
+    - python -m pip install -r requirements-coverage.txt
+    - python -m coverage run -m pytest --ds=config.test_settings -q -p no:cacheprovider --junitxml=report-sqlite.xml
+    - python -m coverage xml
+    - python -m coverage html
+    - python -m coverage json
+    - python scripts/coverage_summary.py
+  coverage: '/Backend lines covered: [0-9.]+%/'
   artifacts:
     when: always
     reports:
       junit: report-sqlite.xml
+      coverage_report:
+        coverage_format: cobertura
+        path: reports/backend/cobertura.xml
+    paths:
+      - reports/backend/
     expire_in: 7 days
 
 backend:test-postgres:
@@ -150,8 +171,72 @@ backend:static:
     # As on the server (deploy/setup-server.sh): production settings.
     DJANGO_DEBUG: "0"
   script:
+    - export SITE_URL=https://ci.example.test
+    - export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
     - python manage.py collectstatic --noinput -v 0
   artifacts:
     name: "staticfiles-$CI_COMMIT_SHORT_SHA"
     paths: [staticfiles/]
     expire_in: 30 days
+
+# Independent jobs keep the other reports available if one scanner fails.
+# Re-clone for the secret check so no generated files or caches are scanned.
+security:secrets:
+  stage: test
+  image:
+    name: zricethezav/gitleaks:v8.24.3
+    entrypoint: [""]
+  variables:
+    GIT_STRATEGY: clone
+  script:
+    - gitleaks dir . --redact=100 --no-banner --exit-code 1
+
+.security-report:
+  stage: test
+  before_script:
+    - mkdir -p reports/security
+    - echo "$CI_COMMIT_SHA" > reports/security/revision.txt
+  artifacts:
+    name: "$CI_JOB_NAME_SLUG-$CI_COMMIT_SHORT_SHA"
+    when: always
+    paths:
+      - reports/security/
+    expire_in: 7 days
+
+security:bandit:
+  extends: .security-report
+  image: $PYTHON_IMAGE
+  allow_failure:
+    exit_codes: [1]
+  script:
+    - python -m pip install bandit==1.9.4 || exit 2
+    - python scripts/bandit_report.py
+
+security:python-dependencies:
+  extends: .security-report
+  image: $PYTHON_IMAGE
+  allow_failure: true
+  script:
+    - python -m pip install pip-audit==2.10.1
+    - python -m pip_audit -r requirements.txt -r requirements-coverage.txt --no-deps --disable-pip --format json --output reports/security/python.json
+
+security:node-dependencies:
+  extends: .security-report
+  image: $NODE_IMAGE
+  allow_failure: true
+  script:
+    - cd miniapp
+    - npm audit --package-lock-only --ignore-scripts --audit-level=high --json > ../reports/security/npm.json
+
+security:django:
+  extends: .security-report
+  image: $PYTHON_IMAGE
+  variables:
+    DJANGO_DEBUG: "0"
+    LEGACY_SITE_ENABLED: "0"
+  script:
+    - python -m pip install -r requirements.txt
+    - export SITE_URL=https://ci.example.test
+    - export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(50))')"
+    - python manage.py check --deploy --fail-level ERROR > reports/security/django.txt 2>&1
+    - python -m pytest --ds=config.test_settings -q market/tests/test_production_security.py

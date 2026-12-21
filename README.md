@@ -137,7 +137,7 @@ flowchart TB
 
 **В Telegram.** Откройте [@PredictsMarketBot](https://t.me/PredictsMarketBot), нажмите «Старт», затем «Открыть приложение».
 
-**Локально, без Telegram, в обычном браузере.** Нужны Python 3.12, Docker, Node.js 18+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
+**Локально, без Telegram, в обычном браузере.** Нужны Python 3.12, Docker, Node.js 20.19+ или 22.12+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
 
 Linux и macOS:
 
@@ -195,6 +195,10 @@ npm run dev
 Запуск с настоящим Telegram (тестовый бот, HTTPS-туннель, бот, воркеры) — [docs/development.md](docs/development.md).
 
 ## Проверки
+
+[Матрица прав, локальное покрытие и отчёты GitLab](docs/security.md)
+содержат команды для текущей ветки и сценарии проверки отзыва доступа.
+Версия для этих проверок определяется SHA пайплайна.
 
 ```bash
 .venv/bin/python manage.py check
