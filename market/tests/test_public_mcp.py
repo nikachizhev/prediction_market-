@@ -9,7 +9,7 @@ pytest.importorskip("mcp")
 from mcp.shared.memory import create_connected_server_and_client_session
 
 from market import services
-from market.models import Group, Question, Trade, Trader
+from market.models import Group, GroupMembership, Question, Trade, Trader
 from market.public_mcp import build_server
 
 
@@ -39,7 +39,7 @@ def test_mcp_lists_only_public_approved_visible_roots(settings):
         ("get_market", {"market_id": root.pk}),
         ("search_markets", {"limit": 999}),
     )
-    assert {tool.name for tool in tools} == {"search_markets", "get_market"}
+    assert {tool.name for tool in tools} == {"search_markets", "get_market", "get_market_history", "list_market_movers"}
     assert all(tool.annotations.readOnlyHint for tool in tools)
     assert [row["market_id"] for row in results[0].structuredContent["markets"]] == [root.pk]
     assert all(result.structuredContent == {"market": None} for result in results[1:5])
@@ -96,7 +96,80 @@ def test_streamable_http_mcp_client():
                     await session.initialize()
                     result = await session.call_tool("get_market", {"market_id": market.pk})
                     assert result.structuredContent["market"]["title"] == market.title
+                    history = await session.call_tool("get_market_history", {"market_id": market.pk})
+                    assert history.structuredContent["market"]["points"][-1]["p"] == round(market.prob, 4)
+                    movers = await session.call_tool("list_market_movers", {})
+                    assert movers.structuredContent["markets"] == []
             response = await http.post(url, headers={"Origin": "https://example.invalid"}, json={})
             assert response.status_code == 403
 
     asyncio.run(run())
+
+
+@pytest.mark.django_db(transaction=True)
+def test_history_reuses_graph_and_only_returns_visible_options():
+    root = Question.objects.create(title="Options")
+    option = Question.objects.create(title="Visible option", parent=root)
+    Question.objects.create(title="Hidden option", parent=root, hidden_at=timezone.now())
+    group = Group.objects.create(name="Private", kind="chat")
+    private = Question.objects.create(title="Private", group=group)
+    trader = Trader.objects.create(name="Participant", pseudonym="Participant")
+    trade = services.buy(trader, option, "yes", 10)
+    _, results = invoke(
+        ("get_market_history", {"market_id": root.pk, "period": "d"}),
+        ("get_market_history", {"market_id": private.pk}),
+        ("get_market_history", {"market_id": option.pk}),
+        ("get_market_history", {"market_id": root.pk, "period": "bad"}),
+    )
+    result = results[0].structuredContent["market"]
+    assert result["period"] == "d"
+    assert [row["market_id"] for row in result["options"]] == [option.pk]
+    assert result["options"][0]["points"][-1]["p"] == round(trade.prob_after, 4)
+    assert all(set(point) == {"t", "p"} for point in result["options"][0]["points"])
+    assert all(r.structuredContent == {"market": None} for r in results[1:3])
+    assert results[3].isError
+
+
+@pytest.mark.django_db(transaction=True)
+def test_movers_rank_absolute_change_and_apply_public_activity_filters():
+    group = Group.objects.create(name="Private", kind="chat")
+    trader = Trader.objects.create(name="Participant", pseudonym="Participant")
+    GroupMembership.objects.create(group=group, trader=trader, status="active")
+
+    def traded(title, side, amount, **fields):
+        market = Question.objects.create(title=title, **fields)
+        services.buy(trader, market, side, amount)
+        services.buy(trader, market, side, amount)
+        return market
+
+    up = traded("Up", "yes", 10, category="tech")
+    down = traded("Down", "no", 40, category="tech")
+    other = traded("Another category", "yes", 50, category="fun")
+    private = traded("Private", "yes", 50, group=group, category="tech")
+    hidden = traded("Hidden", "yes", 50, category="tech")
+    expired = traded("Expired", "yes", 50, category="tech")
+    old = traded("Old trades", "yes", 50, category="tech")
+    Question.objects.filter(pk=hidden.pk).update(hidden_at=timezone.now())
+    Question.objects.filter(pk=expired.pk).update(deadline=timezone.now() - timedelta(seconds=1))
+    Trade.objects.filter(question=old).update(created_at=timezone.now() - timedelta(hours=25))
+    root = Question.objects.create(title="Options", category="tech")
+    option = traded("An option", "yes", 5, parent=root)
+    hidden_option = traded("Hidden option", "yes", 10, parent=root)
+    Question.objects.filter(pk=hidden_option.pk).update(hidden_at=timezone.now())
+    earlier = services.buy(trader, up, "no", 10)
+    Trade.objects.filter(pk=earlier.pk).update(created_at=timezone.now() - timedelta(hours=25))
+    _, results = invoke(
+        ("list_market_movers", {"category": "tech"}),
+        ("list_market_movers", {"category": "tech", "min_trades": 3}),
+        ("list_market_movers", {"limit": 1}),
+    )
+    rows = results[0].structuredContent["markets"]
+    assert [row["market_id"] for row in rows] == [down.pk, up.pk, root.pk]
+    assert rows[0]["change_24h_percentage_points"] < 0 < rows[1]["change_24h_percentage_points"]
+    recent = list(up.trades.exclude(pk=earlier.pk))
+    assert rows[1]["change_24h_percentage_points"] == round(
+        100 * (recent[-1].prob_after - recent[0].prob_before), 2)
+    assert rows[2]["option_id"] == option.pk
+    assert all(row["trade_count_24h"] == 2 for row in rows)
+    assert results[1].structuredContent["markets"] == []
+    assert [row["market_id"] for row in results[2].structuredContent["markets"]] == [other.pk]

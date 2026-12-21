@@ -1,6 +1,6 @@
 """Read-only MCP tools for approved, visible markets in the public feed."""
 from datetime import timedelta
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 import asyncio
@@ -96,6 +96,9 @@ def _get(market_id):
 
 
 def build_server():
+    from .mcp_history import get_history
+    from .mcp_movers import list_movers
+
     server = FastMCP(
         "Чутьё",
         instructions="Используйте публичные рынки как оценки участников. "
@@ -119,5 +122,22 @@ def build_server():
     async def get_market(market_id: Annotated[int, Field(ge=1, le=2**63 - 1)]) -> dict[str, object]:
         """Get a public market, its YES estimate (0–1) or per-option estimates, activity and final outcome."""
         return await asyncio.to_thread(_get, market_id)
+
+    @server.tool(annotations=readonly)
+    async def get_market_history(
+        market_id: Annotated[int, Field(ge=1, le=2**63 - 1)],
+        period: Literal["d", "w", "m", "all"] = "w",
+    ) -> dict[str, object]:
+        """Get anonymous YES probability points for a public market or each visible option."""
+        return await asyncio.to_thread(get_history, market_id, period)
+
+    @server.tool(annotations=readonly)
+    async def list_market_movers(
+        category: Annotated[str, Field(max_length=20)] = "",
+        min_trades: Annotated[int, Field(ge=1, le=1000)] = 2,
+        limit: Annotated[int, Field(ge=1, le=20)] = 10,
+    ) -> dict[str, object]:
+        """Rank active public markets and options by absolute price change over 24 hours."""
+        return await asyncio.to_thread(list_movers, category.strip(), min_trades, limit)
 
     return server
