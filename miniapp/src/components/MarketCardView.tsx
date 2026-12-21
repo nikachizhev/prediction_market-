@@ -3,6 +3,7 @@ import { memo, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import type { MarketCard, Position, Side, SubmarketCard } from '../api';
 import { formatCompact, formatEnds, formatMoney, pluralize } from '../format';
+import { outcomeLabel, statusView } from '../market';
 import { positionSummary, sideLabel, splitPercents } from '../trade';
 import { useImpression } from '../useImpression';
 import { AnimatedNumber } from './AnimatedNumber';
@@ -18,10 +19,12 @@ interface MarketCardViewProps {
   /** Own position learned from a trade in this session, if any. */
   position?: Position | null;
   pending?: boolean;
+  marketOnly?: boolean;
   /** Pause before the sparkline draws, ms (the feed cascade). */
   drawDelay?: number;
   onTrade: (market: MarketCard, side: Side) => void;
-  onStar: (market: MarketCard) => void;
+  /** Without it the card has no star: the feed follows markets from their own page. */
+  onStar?: (market: MarketCard) => void;
   onImpression?: (market: MarketCard) => void;
   onOpen?: (market: MarketCard) => void;
 }
@@ -32,6 +35,7 @@ export const MarketCardView = memo(function MarketCardView({
   metaSuffix = '',
   position,
   pending = false,
+  marketOnly = false,
   drawDelay = 0,
   onTrade,
   onStar,
@@ -43,37 +47,40 @@ export const MarketCardView = memo(function MarketCardView({
   const delta = Math.round(market.change_24h);
   const up = delta >= 0;
   const mine = positionSummary(position);
+  const timing = market.status === 'open' ? formatEnds(market.closes_at) : statusView(market.status).label;
 
   return (
     <article ref={article} className="card market-card" aria-busy={pending || undefined}>
       <div className="market-meta">
         <div className="market-meta-start">
           <span className="sub market-meta-text">
-            {[categoryLabel, formatEnds(market.closes_at)].filter(Boolean).join(' · ')}
+            {[categoryLabel, timing].filter(Boolean).join(' · ')}
             {metaSuffix}
           </span>
           {market.chat && <ChatTag chat={market.chat} />}
         </div>
-        <button
-          type="button"
-          className="star-button"
-          aria-pressed={market.starred}
-          aria-label={market.starred ? 'Не следить за рынком' : 'Следить за рынком'}
-          onClick={() => onStar(market)}
-        >
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill={market.starred ? 'var(--gold)' : 'none'}
-            stroke={market.starred ? 'var(--gold)' : 'var(--sub)'}
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {onStar && (
+          <button
+            type="button"
+            className="star-button"
+            aria-pressed={market.starred}
+            aria-label={market.starred ? 'Не следить за рынком' : 'Следить за рынком'}
+            onClick={() => onStar(market)}
           >
-            <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
-          </svg>
-        </button>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill={market.starred ? 'var(--gold)' : 'none'}
+              stroke={market.starred ? 'var(--gold)' : 'var(--sub)'}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
+            </svg>
+          </button>
+        )}
       </div>
 
       <h2 className="market-title">
@@ -82,7 +89,11 @@ export const MarketCardView = memo(function MarketCardView({
         </Link>
       </h2>
 
-      {market.submarkets && market.submarkets.length > 0 ? (
+      {marketOnly && market.status === 'resolved' && market.outcome && (
+        <strong>Итог · {outcomeLabel(market.outcome)}</strong>
+      )}
+
+      {marketOnly ? null : market.submarkets && market.submarkets.length > 0 ? (
         <MultiCardContent
           market={market}
           submarkets={market.submarkets}

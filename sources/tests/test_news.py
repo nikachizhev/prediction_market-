@@ -202,7 +202,8 @@ def test_default_edition_uses_one_request_and_finds_five_compatible_drafts(model
     assert "8–10" in prompt and "4–5" in prompt
     assert list(MarketDraft.objects.order_by("pk").values_list("news_url", flat=True)) == [s.url for s in stories[1:6]]
     stats = Event.objects.get(name="news_drafts_request").props
-    assert stats == {"eligible": 10, "shortlist": 10, "proposed": 10, "offered": 5, "dropped": {"repeat": 5}}
+    assert stats == {"eligible": 10, "shortlist": 10, "proposed": 10, "offered": 5, "dropped": {"repeat": 5},
+                     "rss": 10, "trends": 0, "youtube": 0, "selected": {"rss": 10}}
     assert not Question.objects.exists()
 
 

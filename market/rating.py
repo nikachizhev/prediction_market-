@@ -103,8 +103,10 @@ def accuracy(trader: Trader, since=None, group=None, until=None) -> tuple[int, i
 
 
 def friends(trader: Trader):
-    """People I invited and the one who invited me (spec E2, «Рейтинг»)."""
+    """Keep referral ranking alongside accepted friendships. Only the latter grant social access."""
+    from .friends import accepted_ids
     ids = set(trader.referrals.values_list("pk", flat=True)) | {trader.pk}
+    ids.update(accepted_ids(trader))
     if trader.referred_by_id:
         ids.add(trader.referred_by_id)
     return Trader.objects.filter(pk__in=ids)

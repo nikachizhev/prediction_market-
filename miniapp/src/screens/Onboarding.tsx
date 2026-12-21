@@ -7,7 +7,7 @@ import { CoinIcon } from '../components/CoinIcon';
 import { MainAction } from '../components/MainAction';
 import { Skeleton } from '../components/Skeleton';
 import { useToast } from '../components/Toast';
-import { SIDE_FILL } from '../components/TradePanel';
+import { FriendStatsChoice, SIDE_FILL } from '../components/TradePanel';
 import { formatDayMonth, formatEnds, formatMoney, plural, pluralize } from '../format';
 import { useSession } from '../session';
 import { tg } from '../telegram';
@@ -61,6 +61,7 @@ export function Onboarding() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [side, setSide] = useState<Side | null>(null);
   const [amount, setAmount] = useState(FIRST_STAKE);
+  const [exclude, setExclude] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [buying, setBuying] = useState(false);
   const [trade, setTrade] = useState<FirstTrade | null>(null);
@@ -154,7 +155,7 @@ export function Onboarding() {
     setBuying(true);
     const key = requestKey.current;
     const outcome = await runOptimisticBuy({
-      send: () => api.buy(market.id, side, toMoney(stake), key),
+      send: () => api.buy(market.id, side, toMoney(stake), key, !market.chat && !exclude),
       cost: optimisticCost(stake, side, quote),
       probAfter: null,
       adjustBalance,
@@ -316,6 +317,7 @@ export function Onboarding() {
             )}
             {market && side && (
               <section className="card first-stake" aria-label="Сумма прогноза">
+                {!market.chat && <FriendStatsChoice exclude={exclude} change={setExclude} />}
                 <span className="first-stake-label">Сколько монет поставить?</span>
                 <div className="quick-stakes is-three">
                   {QUICK_STAKES.map((v) => (

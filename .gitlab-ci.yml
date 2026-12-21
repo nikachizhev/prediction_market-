@@ -4,6 +4,8 @@
 #
 # Jobs:
 #   miniapp:build          vitest + tsc + vite build  -> artifact miniapp/dist (served by Django at /app/)
+#   miniapp:ui-density     Playwright opens the built screens on a phone viewport and checks the budgets
+#                          of tap targets and text in miniapp/e2e/ui-budget.json (docs/development.md)
 #   backend:check          manage.py check, migration check, pytest on in-memory SQLite
 #   backend:test-postgres  pytest on PostgreSQL 17 (row-lock tests that SQLite skips) + ffmpeg chart tests
 #   security:*             secret detection, dependency audits, static analysis and Django deploy checks
@@ -33,6 +35,8 @@ stages:
 variables:
   PYTHON_IMAGE: "python:3.12.16-slim-trixie"
   NODE_IMAGE: "node:24.22.2-slim"
+  # Node with Chromium and its system libraries; the tag must equal @playwright/test in miniapp/package.json.
+  PLAYWRIGHT_IMAGE: "mcr.microsoft.com/playwright:v1.66.1-noble"
   POSTGRES_IMAGE: "postgres:17"
   PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
   PIP_DISABLE_PIP_VERSION_CHECK: "1"
@@ -84,6 +88,30 @@ miniapp:build:
       - miniapp/dist/
       - reports/miniapp/
     expire_in: 30 days
+
+# Interface density: the dist/ of miniapp:build, recorded API answers, no backend and no network.
+miniapp:ui-density:
+  stage: build
+  image: $PLAYWRIGHT_IMAGE
+  needs: [miniapp:build]
+  cache:
+    key:
+      prefix: npm
+      files: [miniapp/package-lock.json]
+    paths: [.cache/npm]
+    policy: pull
+  script:
+    - cd miniapp
+    - npm ci --no-audit --no-fund
+    - node --version && npx playwright --version
+    - npx playwright test
+  artifacts:
+    when: always
+    reports:
+      junit: miniapp/test-results/junit.xml
+    # On failure: Playwright traces of the screens that grew (npx playwright show-trace).
+    paths: [miniapp/test-results/]
+    expire_in: 7 days
 
 backend:check:
   extends: .python

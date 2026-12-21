@@ -473,6 +473,8 @@ class Position(models.Model):
 
 
 class Trade(models.Model):
+    friends_counted = models.BooleanField(default=False)
+    friends_shared_at = models.DateTimeField(null=True, blank=True)
     request_key = models.UUIDField(null=True, blank=True, unique=True)
     requested_amount = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
     class Side(models.TextChoices):
@@ -1151,3 +1153,18 @@ class HonorWeek(models.Model):
     class Meta:
         verbose_name = "неделя доски почёта"
         verbose_name_plural = "недели доски почёта"
+
+
+class MarketSticker(models.Model):
+    """A market's sticker in the bot's live pack (MARKET_STICKERS_*, market/market_stickers.py): what was drawn and
+    the sticker's file in Telegram, to replace it in place when the price moves."""
+    question = models.OneToOneField(Question, on_delete=models.CASCADE, related_name="sticker")
+    file_id = models.CharField(max_length=255)
+    file_unique_id = models.CharField(max_length=128)
+    prob = models.FloatField()                                  # the YES chance on the sticker
+    result = models.CharField(max_length=10, blank=True)        # "" while live; "yes", "no" once the outcome is in
+    drawn_at = models.DateTimeField()
+
+    class Meta:
+        verbose_name = "стикер рынка"
+        verbose_name_plural = "стикеры рынков"

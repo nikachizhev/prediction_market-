@@ -3,6 +3,7 @@ import math
 from datetime import timedelta
 from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Value, When, Window
 from django.db.models.functions import Length, RowNumber, Trim
+from .friends import accepted_ids
 from .models import Event, FeedDismissal, MarketSubscription, Question, Trade
 
 VERSION = "rules-v4-cold-start"
@@ -57,6 +58,8 @@ def recommended(queryset, trader, now):
         feed_incomplete=Case(When(feed_title_length__gte=10, feed_criteria_length__gte=15,
                                   deadline__gte=now+timedelta(hours=1), then=Value(0)),
                              default=Value(1), output_field=IntegerField()),
+        feed_friend=Case(When(group__isnull=True, creator_id__in=accepted_ids(trader), then=Value(1)),
+                         default=Value(0), output_field=IntegerField()),
         feed_traded=Exists(bought),
         feed_text=Case(*[When(pk=pk, then=Value(score)) for pk, score in text.items() if score], default=Value(0), output_field=IntegerField()),
         feed_behavior=Case(*[When(category=category, then=Value(score)) for category, score in scores.items()], default=Value(0), output_field=IntegerField()),
@@ -68,8 +71,8 @@ def recommended(queryset, trader, now):
     ).annotate(feed_category_rank=Window(
         expression=RowNumber(),
         partition_by=[F("category"), F("feed_unavailable"), F("feed_traded"), F("feed_skew"), F("feed_incomplete")],
-        order_by=[F("feed_text").desc(), F("feed_recent").desc(), F("created_at").desc(), F("id").desc()],
-    )).order_by("feed_unavailable", "feed_traded", "feed_skew", "feed_incomplete", "-feed_interest", "feed_category_rank", "-feed_text", "-feed_behavior", "-feed_recent", "-created_at", "-id")
+        order_by=[F("feed_friend").desc(), F("feed_text").desc(), F("feed_recent").desc(), F("created_at").desc(), F("id").desc()],
+    )).order_by("feed_unavailable", "feed_traded", "feed_skew", "feed_incomplete", "-feed_interest", "feed_category_rank", "-feed_friend", "-feed_text", "-feed_behavior", "-feed_recent", "-created_at", "-id")
 
 
 def reason(question):

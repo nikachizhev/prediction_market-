@@ -24,3 +24,5 @@ miniapp/dist/
 /.coverage.*
 /.hypothesis/
 /reports/
+miniapp/test-results/
+miniapp/playwright-report/

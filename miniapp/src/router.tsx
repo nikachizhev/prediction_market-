@@ -1,3 +1,4 @@
+import { Friends } from "./screens/Social";
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createBrowserRouter, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Backdrop } from './components/Backdrop';
@@ -89,6 +90,8 @@ function useMarketDeepLink(ready: boolean) {
   useEffect(() => {
     if (!ready || deepLinkHandled) return;
     deepLinkHandled = true;
+    const friend = /^friend_([1-9][0-9]*)$/.exec(tg.startParam || "");
+    if (friend) { navigate(`/trader/${friend[1]}`); return; }
     const id = marketFromStartParam(tg.startParam);
     if (id !== null) {
       navigate(`/market/${id}`);
@@ -140,7 +143,7 @@ function SessionGate({ children }: { children: ReactNode }) {
   }
   // Screens call the API only after POST /api/session: it is the request that
   // creates the account and decides about the starter pack and the daily bonus.
-  if (!me) return <Placeholder title="" header={<BalancePill />} cards={3} />;
+  if (!me) return <Placeholder title="Входим в «Чутьё»…" header={<BalancePill />} cards={3} />;
   return <>{children}</>;
 }
 
@@ -154,6 +157,7 @@ export const router = createBrowserRouter(
         { path: '/mine', element: <MineScreen /> },
         { path: '/create', element: <CreateScreen /> },
         { path: '/rating', element: <RatingScreen /> },
+        { path: '/friends', element: <Friends /> },
         { path: '/profile', element: <ProfileScreen /> },
         { path: '/trader/:id', element: <TraderScreen /> },
         { path: '/giveaway', element: <GiveawayScreen /> },

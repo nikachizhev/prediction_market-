@@ -1,4 +1,4 @@
-"""A bounded shortlist of public stories. Download configured RSS/Atom feeds only."""
+"""Validate public stories, cluster duplicates and rank a single editorial shortlist."""
 from __future__ import annotations
 
 import logging
@@ -41,6 +41,9 @@ class Story:
     published: datetime
     publishers: int = 1
     interest: dict[str, int] = field(default_factory=dict, compare=False)
+    origin: str = "rss"
+    trend: str = ""
+    views: int | None = None
 
     @property
     def publisher(self) -> str:
@@ -67,7 +70,7 @@ def canonical_url(url: str) -> str:
     return urlunsplit(("https", parts.hostname, parts.path, urlencode(query), ""))
 
 
-def _date(value: str) -> datetime | None:
+def parse_date(value: str) -> datetime | None:
     try:
         try:
             stamp = datetime.fromisoformat(value)
@@ -87,46 +90,56 @@ def _text(entry, *names) -> str:
     return ""
 
 
-def parse_feed(body: bytes, now: datetime) -> list[Story]:
-    if len(body) > MAX_BYTES or b"\0" in body or re.search(br"<!\s*(DOCTYPE|ENTITY)", body, re.I):
+def xml_root(body: bytes, max_bytes: int = MAX_BYTES):
+    if len(body) > max_bytes or b"\0" in body or re.search(br"<!\s*(DOCTYPE|ENTITY)", body, re.I):
         raise ValueError("unsafe_xml")
-    root = ET.fromstring(body, forbid_dtd=True)
+    return ET.fromstring(body, forbid_dtd=True)
+
+
+def story_from_entry(title: str, summary: str, link: str, published: datetime | None, now: datetime,
+                     *, origin: str = "rss", trend: str = "", views: int | None = None) -> Story | None:
+    if not published or not now - MAX_AGE < published <= now or not public_link(link):
+        return None
+    url = canonical_url(link)
+    summary = summary[:350]
+    text = f"{title} {summary}"
+    minimum = 3 if origin == "youtube" else 10
+    if not minimum <= len(title) <= 240 or len(url) > 500 or _ROUNDUP.search(title):
+        return None
+    if forbidden_topic(text) or _PROMO.search(text):
+        return None
+    return Story(title, summary, url, published, origin=origin, trend=trend, views=views)
+
+
+def parse_feed(body: bytes, now: datetime) -> list[Story]:
+    root = xml_root(body)
     stories = []
     for entry in root.iter():
         if entry.tag.rsplit("}", 1)[-1] not in ("item", "entry"):
             continue
-        published = _date(_text(entry, "pubDate", "published", "date", "updated"))
-        if not published or not now - MAX_AGE < published <= now:
-            continue
+        published = parse_date(_text(entry, "pubDate", "published", "date", "updated"))
         link = next(((a.get("href") or a.text or "").strip() for a in entry.findall("{*}link")
                      if a.get("rel", "alternate") == "alternate"), "")
-        if not public_link(link):
-            continue
-        url = canonical_url(link)
         title = _text(entry, "title")
-        summary = _text(entry, "description", "summary", "content")[:350]
-        text = f"{title} {summary}"
-        if not 10 <= len(title) <= 240 or len(url) > 500 or _ROUNDUP.search(title):
-            continue
-        if forbidden_topic(text) or _PROMO.search(text):
-            continue
-        stories.append(Story(title, summary, url, published))
+        story = story_from_entry(title, _text(entry, "description", "summary", "content"), link, published, now)
+        if story:
+            stories.append(story)
         if len(stories) >= 100:
             break
     return stories
 
 
-def fetch(url: str) -> bytes:
+def fetch(url: str, *, max_bytes: int = MAX_BYTES, agent: str = "PredictionMarketNews/1.0") -> bytes:
     if not public_link(url):
         raise ValueError("bad_feed")
-    with requests.get(url, timeout=(3, 6), headers={"User-Agent": "PredictionMarketNews/1.0"},
+    with requests.get(url, timeout=(3, 6), headers={"User-Agent": agent},
                       stream=True, allow_redirects=False) as response:
         if response.status_code != 200:
             raise ValueError("unavailable_feed")
         data = bytearray()
         for block in response.iter_content(16384):
             data.extend(block)
-            if len(data) > MAX_BYTES:
+            if len(data) > max_bytes:
                 raise ValueError("large_feed")
         return bytes(data)
 
@@ -192,12 +205,20 @@ def shortlist(stories: list[Story], *, now: datetime | None = None, previous: li
     ranked.sort(key=lambda story: (story.interest["total"], story.published, story.url), reverse=True)
 
     counts = Counter()
+    trends = set()
     result = []
+    # Reserve one slot per available origin before filling by score. No quota for a missing source.
+    first = {}
     for story in ranked:
-        if counts[story.publisher] >= PER_SITE:
+        first.setdefault(story.origin, story)
+    for story in [*first.values(), *ranked]:
+        if story in result or counts[story.publisher] >= PER_SITE:
             continue
+        if story.trend and story.trend in trends:
+            continue
+        trends.add(story.trend)
         counts[story.publisher] += 1
         result.append(story)
         if len(result) >= MAX_STORIES:
             break
-    return result
+    return sorted(result, key=lambda s: (s.interest["total"], s.published, s.url), reverse=True)

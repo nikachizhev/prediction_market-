@@ -14,7 +14,7 @@ afterEach(() => {
 
 describe('api client', () => {
   it('requests the personalized feed and reports dismiss/undo with booleans', async () => {
-    const fetch = mockFetch(200, {});
+    const fetch = mockFetch(200, { items: [], next_page: null });
     await api.markets({ sort: 'recommended' });
     expect(fetch.mock.calls[0][0]).toBe('/api/markets?sort=recommended');
     await api.dismissMarket(7);
@@ -49,7 +49,13 @@ describe('api client', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/markets/7/buy');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ side: 'yes', amount: '50.00', request_key: 'key-1' });
+    expect(JSON.parse(init.body as string)).toEqual({ side: 'yes', amount: '50.00', request_key: "key-1", friends_counted: true });
+  });
+
+  it("preserves the opt-out in a buy request", async () => {
+    const fetch = mockFetch(200, {});
+    await api.buy(7, "no", "10.00", "private", false);
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).friends_counted).toBe(false);
   });
 
   it('generates a request_key when none is given', async () => {

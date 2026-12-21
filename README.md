@@ -209,7 +209,11 @@ cd miniapp
 npm ci
 npm test -- --run
 npm run build
+npx playwright install chromium   # один раз: браузер для следующей проверки
+npm run test:ui                   # плотность экранов: элементы, мелкие кнопки, текст против пределов
 ```
+
+Проверка плотности открывает 13 экранов Mini App на экране телефона и сравнивает число элементов, главных кнопок, мелких целей и слов с пределами в `miniapp/e2e/ui-budget.json` ([как устроена](docs/development.md#плотность-интерфейса)).
 
 Тесты не ходят в сеть: Telegram и модель подменены, токены из `.env` в тестах обнуляются. Те же проверки запускает [CI](.gitlab-ci.yml) на каждый пуш в `main`.
 
@@ -261,7 +265,8 @@ market/              ядро: модели, services.py (деньги), lmsr.py
 market/api/          JSON API для Mini App
 market/management/   команды: бот, воркеры, демо-данные, рассылка
 market/tests/        тесты бэкенда
-miniapp/             Mini App: React + Vite + TypeScript, тесты vitest рядом с кодом
+miniapp/             Mini App: React + Vite + TypeScript, тесты vitest рядом с кодом;
+                     e2e/ — проверка плотности экранов на Playwright
 config/              настройки Django; экономика — в config/settings.py
 deploy/              выкатка на сервер, systemd-юниты, Caddy, бэкапы
 docs/                спека, макеты, API, эксплуатация

@@ -92,7 +92,7 @@ def set_membership(group: Group, trader: Trader, active: bool, now=None) -> None
                                               defaults={"status": status, "checked_at": now})
 
 
-def check_member(trader: Trader, group: Group, now=None) -> bool:
+def check_member(trader: Trader, group: Group, now=None, *, require_fresh=False) -> bool:
     """Is the trader in the chat now? Asks Telegram at most once per CHAT_MEMBER_CHECK_MINUTES."""
     now = now or timezone.now()
     membership = GroupMembership.objects.filter(group=group, trader=trader).first()
@@ -101,14 +101,16 @@ def check_member(trader: Trader, group: Group, now=None) -> bool:
         return known
     fresh = membership and membership.checked_at and \
         membership.checked_at > now - timedelta(minutes=settings.CHAT_MEMBER_CHECK_MINUTES)
-    if fresh or not group.bot_active or not trader.telegram_chat_id:
+    if fresh:
         return known
+    if not group.bot_active or not trader.telegram_chat_id:
+        return known and not require_fresh
     try:
         info = telegram.api("getChatMember", http_timeout=10, chat_id=group.telegram_chat_id,
                             user_id=trader.telegram_chat_id)
     except TelegramError:
-        # Telegram is unreachable: keep the last known answer rather than lock everyone out.
-        return known
+        # The friends feed omits private cards when membership cannot be refreshed.
+        return known and not require_fresh
     active = is_member_status(info)
     set_membership(group, trader, active, now)
     return active

@@ -578,16 +578,66 @@ h1 {
   color: var(--bg);
 }
 
-.sort-row {
+/* The feed's switch (docs/spec.md, E2): a few equal segments, each 44 px tall (Apple HIG), «Новости» last. */
+.feed-segments {
+  margin: 0 var(--gutter);
+  height: 50px;
+  box-sizing: border-box;
+  padding: 3px;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 3px;
+}
+
+.feed-segment {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: calc(var(--radius-control) - 3px);
+  background: transparent;
+  color: var(--sub);
+  font: 500 14px/1 var(--font);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.feed-segment.is-active {
+  background: var(--line);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.feed-archive-head {
+  margin: 12px var(--gutter) 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 8px var(--gutter) 0;
+  gap: 12px;
 }
 
-.sort-tabs {
+.feed-archive-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* «Завершённые рынки» under the last card: where the «Архив» tab went. */
+.feed-archive-link {
+  height: 52px;
   display: flex;
-  gap: 16px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  background: transparent;
+  color: var(--sub);
+  font: 500 15px/1 var(--font);
+  cursor: pointer;
 }
 
 .sort-tab {
@@ -605,10 +655,6 @@ h1 {
   border-bottom-color: var(--ink);
   color: var(--ink);
   font-weight: 600;
-}
-
-.sort-count {
-  font-size: 13px;
 }
 
 .feed-message {

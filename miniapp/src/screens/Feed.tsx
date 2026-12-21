@@ -1,49 +1,42 @@
 // Feed screen from docs/mockups/Main.dc.html.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { api, ApiError, type Category, type ChatSpace, type MarketCard, type MarketSort, type Position, type Side } from '../api';
+import { api, ApiError, type Category, type MarketCard, type MarketSort, type Position, type Side } from '../api';
 import { cascadeDelay } from '../chartMotion';
-import { readFeedFilters, updateFeedFilter } from '../feedFilters';
+import { countsWholeFeed, FEED_SEGMENTS, readFeedFilters, showFeedFilters, updateFeedFilter } from '../feedFilters';
 import { BalancePill } from '../components/BalancePill';
-import { ChatTag } from '../components/ChatTag';
 import { ContestBanner } from '../components/ContestBanner';
-import { GiveawayBanner } from '../components/GiveawayBanner';
+import { GiveawayStrip } from '../components/GiveawayStrip';
 import { NotificationBell } from '../components/NotificationBell';
 import { MarketCardView } from '../components/MarketCardView';
 import { CardSkeleton } from '../components/Skeleton';
-import { useToast } from '../components/Toast';
 import { useTradeSheet } from '../components/TradeSheet';
-import { pluralize } from '../format';
 import { useSession } from '../session';
 import { tg } from '../telegram';
 import { applyProbability, mergeMarket, replaceCard } from '../trade';
 import '../recommendations.css';
 
-const SORTS: { key: MarketSort; label: string }[] = [
-  { key: 'recommended', label: 'Для тебя' },
-  { key: 'hot', label: 'Горячие' },
-  { key: 'new', label: 'Новые' },
-  { key: 'soon', label: 'Скоро итог' },
-];
-
 const SEARCH_DEBOUNCE_MS = 300;
 
-// «Мои чаты» survive switching tabs: no jump while the list reloads.
-let cachedChats: ChatSpace[] = [];
+// Markets in the whole feed, kept across visits: search and topics do not flash in and out.
+let cachedTotal: number | null = null;
 
 type LoadState = 'loading' | 'ready' | 'error';
 
 export function FeedScreen() {
-  const toast = useToast();
   const { me } = useSession();
   const [categories, setCategories] = useState<Category[]>([]);
-  const [chats, setChats] = useState<ChatSpace[]>(cachedChats);
+  const [total, setTotal] = useState<number | null>(cachedTotal);
   // Keep filters in the history entry: opening a market and Back restores them.
   const [params, setParams] = useSearchParams();
   const { category, sort, query } = readFeedFilters(params);
   const setFilter = (key: 'sort' | 'category' | 'q', value: string) =>
     setParams((current) => updateFeedFilter(current, key, value), { replace: true });
   const [search, setSearch] = useState(() => query.trim());
+  // Below FEED_FILTERS_FROM markets there is no search or topic row, and old links' filters are ignored.
+  const filtersOn = showFeedFilters(total);
+  const activeCategory = filtersOn ? category : '';
+  const activeSearch = filtersOn ? search : '';
 
   const [items, setItems] = useState<MarketCard[]>([]);
   const [nextPage, setNextPage] = useState<number | null>(null);
@@ -65,18 +58,6 @@ export function FeedScreen() {
       .catch(() => {});
   }, []);
 
-  // Closed chats are not in the feed (spec E8.3); the way into them is this row.
-  useEffect(() => {
-    api
-      .chats()
-      .then((res) => {
-        const list = Array.isArray(res?.items) ? res.items : [];
-        cachedChats = list;
-        setChats(list);
-      })
-      .catch(() => {});
-  }, []);
-
   useEffect(() => {
     const id = window.setTimeout(() => setSearch(query.trim()), SEARCH_DEBOUNCE_MS);
     return () => window.clearTimeout(id);
@@ -89,9 +70,13 @@ export function FeedScreen() {
     setMoreFailed(false);
     setLoadingMore(false);
     api
-      .markets({ category, q: search, sort, page: 1 })
+      .markets({ category: activeCategory, q: activeSearch, sort, page: 1 })
       .then((res) => {
         if (gen !== generation.current) return;
+        if (countsWholeFeed(sort) && !activeCategory && !activeSearch && typeof res.total === 'number') {
+          cachedTotal = res.total;
+          setTotal(res.total);
+        }
         setItems(res.items);
         setNextPage(res.next_page);
         setState('ready');
@@ -101,7 +86,18 @@ export function FeedScreen() {
         setError(err instanceof ApiError ? err.message : 'Что-то пошло не так. Попробуйте ещё раз.');
         setState('error');
       });
-  }, [category, search, sort, attempt]);
+  }, [activeCategory, activeSearch, sort, attempt]);
+
+  // Refresh the server-side page boundaries when a visible market stops taking predictions.
+  useEffect(() => {
+    if (sort === 'archive' || state !== 'ready') return;
+    const now = Date.now();
+    const deadlines = items.map(m => Date.parse(m.closes_at)).filter(t => t > now);
+    if (!deadlines.length) return;
+    const delay = Math.min(...deadlines) - now;
+    const timer = window.setTimeout(() => setAttempt(n => n + 1), Math.min(delay + 200, 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [items, sort, state]);
 
   const loadMore = useCallback(() => {
     if (state !== 'ready' || nextPage === null || loadingMore) return;
@@ -109,7 +105,7 @@ export function FeedScreen() {
     setLoadingMore(true);
     setMoreFailed(false);
     api
-      .markets({ category, q: search, sort, page: nextPage })
+      .markets({ category: activeCategory, q: activeSearch, sort, page: nextPage })
       .then((res) => {
         if (gen !== generation.current) return;
         setItems((prev) => {
@@ -124,7 +120,7 @@ export function FeedScreen() {
       .finally(() => {
         if (gen === generation.current) setLoadingMore(false);
       });
-  }, [state, nextPage, loadingMore, category, search, sort]);
+  }, [state, nextPage, loadingMore, activeCategory, activeSearch, sort]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -179,21 +175,6 @@ export function FeedScreen() {
     api.event('market_open', { market: market.id, sort }).catch(() => {});
   }, [sort]);
 
-  const onStar = useCallback(
-    (market: MarketCard) => {
-      const starred = !market.starred;
-      tg.HapticFeedback.selection();
-      const flip = (value: boolean) =>
-        setItems((prev) => prev.map((m) => (m.id === market.id ? { ...m, starred: value } : m)));
-      flip(starred);
-      api.star(market.id, starred).catch((err: unknown) => {
-        flip(!starred);
-        toast(err instanceof ApiError ? err.message : 'Не получилось. Попробуйте ещё раз.', 'error');
-      });
-    },
-    [toast],
-  );
-
   const labels = useMemo(() => new Map(categories.map((c) => [c.slug, c.label])), [categories]);
   const pickCategory = (slug: string) => {
     if (slug === category) return;
@@ -204,90 +185,92 @@ export function FeedScreen() {
     if (key === sort) return;
     tg.HapticFeedback.selection();
     setFilter('sort', key);
+    if (key === 'archive') window.scrollTo({ top: 0 });
   };
 
   const chips = [{ slug: '', label: 'Все' }, ...categories];
+  const emptyText = {
+    friends: 'Здесь появятся доступные тебе рынки с прогнозами друзей.',
+    archive: 'Здесь появятся рынки, когда приём прогнозов закончится.',
+  };
+  const empty = !activeCategory && !activeSearch && (sort === 'friends' || sort === 'archive')
+    ? emptyText[sort] : 'Ничего не нашли. Попробуй другую категорию или запрос.';
 
   return (
     <div className="screen feed">
       <header className="screen-header">
         <BalancePill />
-        <Link className="feed-news" to="/news">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true">
-            <path d="M5 20h14a2 2 0 0 0 2-2V8h-4M5 20a2 2 0 0 1-2-2V4h14v14a2 2 0 0 0 2 2M7 8h6M7 12h6M7 16h3" />
-          </svg>
-          Новости
-        </Link>
         <NotificationBell />
       </header>
 
-      {me?.giveaway && <GiveawayBanner giveaway={me.giveaway} referralLink={me.referral_link} />}
+      {me?.giveaway && <GiveawayStrip giveaway={me.giveaway} />}
       {/* One banner at a time: while the giveaway runs, the contest stays on the rating screen. */}
       {me?.contest && !me.giveaway && <ContestBanner contest={me.contest} referralLink={me.referral_link} />}
 
-      {chats.length > 0 && (
-        <nav aria-label="Мои чаты" className="feed-chats">
-          <span className="sub feed-chats-label">Мои чаты</span>
-          {chats.map((c) => (
-            <ChatTag key={c.code} chat={c} className="is-on-bg" />
-          ))}
-        </nav>
+      {filtersOn && (
+        <>
+          <div className="feed-search">
+            <label htmlFor="feed-search" className="visually-hidden">
+              Поиск рынков
+            </label>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--sub)" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="6.5" />
+              <path d="M20 20l-4.2-4.2" />
+            </svg>
+            <input
+              id="feed-search"
+              type="search"
+              placeholder="Поиск рынков"
+              value={query}
+              onChange={(e) => setFilter('q', e.target.value)}
+              enterKeyHint="search"
+              autoComplete="off"
+            />
+          </div>
+
+          <nav aria-label="Категории" className="chips-row">
+            {chips.map((c) => (
+              <button
+                key={c.slug || 'all'}
+                type="button"
+                className={`chip ${c.slug === category ? 'is-active' : ''}`}
+                aria-pressed={c.slug === category}
+                onClick={() => pickCategory(c.slug)}
+              >
+                {c.label}
+              </button>
+            ))}
+          </nav>
+        </>
       )}
 
-      <div className="feed-search">
-        <label htmlFor="feed-search" className="visually-hidden">
-          Поиск рынков
-        </label>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--sub)" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="6.5" />
-          <path d="M20 20l-4.2-4.2" />
-        </svg>
-        <input
-          id="feed-search"
-          type="search"
-          placeholder="Поиск рынков"
-          value={query}
-          onChange={(e) => setFilter('q', e.target.value)}
-          enterKeyHint="search"
-          autoComplete="off"
-        />
-      </div>
-
-      <nav aria-label="Категории" className="chips-row">
-        {chips.map((c) => (
+      <nav aria-label="Что показать" className="feed-segments">
+        {FEED_SEGMENTS.map((o) => (
           <button
-            key={c.slug || 'all'}
+            key={o.key}
             type="button"
-            className={`chip ${c.slug === category ? 'is-active' : ''}`}
-            aria-pressed={c.slug === category}
-            onClick={() => pickCategory(c.slug)}
+            className={`feed-segment ${o.key === sort ? 'is-active' : ''}`}
+            aria-pressed={o.key === sort}
+            onClick={() => pickSort(o.key)}
           >
-            {c.label}
+            {o.label}
           </button>
         ))}
+        <Link className="feed-segment" to="/news">
+          Новости
+        </Link>
       </nav>
 
-      <div className="sort-row">
-        <div className="sort-tabs">
-          {SORTS.map((o) => (
-            <button
-              key={o.key}
-              type="button"
-              className={`sort-tab ${o.key === sort ? 'is-active' : ''}`}
-              aria-pressed={o.key === sort}
-              onClick={() => pickSort(o.key)}
-            >
-              {o.label}
-            </button>
-          ))}
+      {sort === 'archive' && (
+        <div className="feed-archive-head">
+          <h2>Завершённые рынки</h2>
+          <button type="button" className="button-secondary" onClick={() => pickSort('recommended')}>
+            К ленте
+          </button>
         </div>
-        {state === 'ready' && nextPage === null && items.length > 0 && (
-          <span className="sub sort-count">{pluralize(items.length, 'рынок', 'рынка', 'рынков')}</span>
-        )}
-      </div>
+      )}
 
       <div className="screen-body">
-        {sort === 'recommended' && <p className="sub recommendation-note">Выбери любимые темы в профиле. <Link to="/profile">Настроить интересы</Link></p>}
         {state === 'loading' && [0, 1, 2].map((i) => <CardSkeleton key={i} />)}
 
         {state === 'error' && (
@@ -300,7 +283,7 @@ export function FeedScreen() {
         )}
 
         {state === 'ready' && items.length === 0 && (
-          <div className="feed-message sub">Ничего не нашли. Попробуй другую категорию или запрос.</div>
+          <div className="feed-message sub">{empty}</div>
         )}
 
         {state === 'ready' &&
@@ -308,16 +291,25 @@ export function FeedScreen() {
             <MarketCardView
               key={m.id}
               market={m}
+              marketOnly={sort === 'friends' || sort === 'archive'}
               categoryLabel={labels.get(m.category) ?? m.category}
               position={positions[m.id]}
               pending={pendingId === m.id}
               drawDelay={cascadeDelay(i)}
               onTrade={onTrade}
-              onStar={onStar}
               onImpression={onImpression}
               onOpen={onOpen}
             />
           ))}
+
+        {state === 'ready' && nextPage === null && sort !== 'archive' && (
+          <button type="button" className="feed-archive-link" onClick={() => pickSort('archive')}>
+            Завершённые рынки
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" />
+            </svg>
+          </button>
+        )}
 
         {state === 'ready' && nextPage !== null && (
           <div ref={sentinel}>

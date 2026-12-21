@@ -15,6 +15,7 @@ from market import feed_drafts as fd, moderation_bot as bot, services
 from market.events import FEED_DRAFT_CREATED, FEED_DRAFT_OFFERED, FEED_DRAFT_SKIPPED
 from market.models import Event, LedgerEntry, MarketDraft, Question, Trader
 from market.tests.test_moderation_bot import callback
+from sources import news, news_inputs
 
 pytestmark = pytest.mark.django_db
 
@@ -22,12 +23,12 @@ MSK = ZoneInfo("Europe/Moscow")
 NOW = datetime(2026, 11, 20, 10, 0, tzinfo=MSK)
 URL = "https://liga.example/match/1"
 TITLES = [
-    ("Выйдет ли обновление 2.0 для Cyberpunk до 30 ноября?", "games"),
-    ("Победит ли Спартак ЦСКА в матче 29 ноября?", "sport"),
+    ("Выйдет ли обновление 2.0 для Cyberpunk до 26 ноября?", "games"),
+    ("Победит ли Спартак ЦСКА в матче 26 ноября?", "sport"),
     ("Покажет ли Apple новый iPad на презентации 26 ноября?", "tech"),
-    ("Опубликует ли МГУ расписание зимней сессии до 28 ноября?", "study"),
+    ("Опубликует ли МГУ расписание зимней сессии до 26 ноября?", "study"),
     ("Наберёт ли трейлер Marvel 50 млн просмотров за сутки?", "fun"),
-    ("Превысит ли онлайн Dota 2 в Steam миллион игроков 1 декабря?", "games"),
+    ("Превысит ли онлайн Dota 2 в Steam миллион игроков 26 ноября?", "games"),
 ]
 
 
@@ -37,9 +38,9 @@ def url(i: int) -> str:
 
 def item(i: int = 0, **changes) -> dict:
     title, category = TITLES[i]
-    base = {"question": title, "category": category, "source": url(i),
+    base = {"article": i + 1, "question": title, "category": category, "source": url(i),
             "rules": "ДА — если событие случится по данным источника.\nНЕТ — если не случится.",
-            "closes_at": "2026-11-25T23:59", "resolves_at": "2026-11-27T23:59"}
+            "closes_at": "2026-11-25T23:59", "resolves_at": "2026-11-26T23:59"}
     base.update(changes)
     return base
 
@@ -54,6 +55,17 @@ def http(msg):
     response = MagicMock()
     response.json.return_value = {"choices": [{"message": msg}]}
     return patch("market.feed_drafts.requests.post", return_value=response)
+
+
+@pytest.fixture(autouse=True)
+def articles(monkeypatch):
+    # All integration tests enter through the real collector with dated source articles.
+    # A new day has different URLs, even when the subject of an article comes back.
+    names = ("Cyberpunk", "Спартак", "Apple", "МГУ", "Marvel", "Dota")
+    def collect(now):
+        return [news.Story(f"Подробности о {name}", "", f"https://paper{i}.example/{now.date()}",
+                           now - timedelta(minutes=i)) for i, name in enumerate(names)]
+    monkeypatch.setattr(news, "collect", collect)
 
 
 @pytest.fixture(autouse=True)
@@ -77,7 +89,7 @@ def no_public_bot():
 
 
 def run(msg, now=NOW):
-    with http(msg) as post:
+    with patch("django.utils.timezone.now", return_value=now), http(msg) as post:
         count = fd.tick(now)
     return count, post
 
@@ -107,14 +119,16 @@ def test_a_good_answer_gives_at_most_the_daily_number_of_drafts(settings):
     assert first.feed and first.trader is None and first.group is None and first.assisted
     assert first.category == "games" and first.source_url == url(0) and first.ai_source == "news0.example"
     assert first.closes_at == datetime(2026, 11, 25, 23, 59, tzinfo=MSK)
-    assert first.expires_at == NOW + timedelta(hours=48) and first.shown_cost == 100
+    assert first.expires_at == NOW + news.MAX_AGE and first.shown_cost == 100
+    assert all(0 < d.news_interest["total"] <= 100 and d.news_url for d in rows)
     assert first.offered == {} and first.question is None
     assert Event.objects.filter(name=FEED_DRAFT_OFFERED).count() == 5
-    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}, "trends": 0, "youtube": 0}
+    assert last_run().props == {"result": "ok", "offered": 5, "dropped": {"limit": 1}, "trends": 0, "youtube": 0,
+                                "rss": 6, "eligible": 6, "shortlist": 6, "proposed": 6, "selected": {"rss": 6}}
     assert post.call_count == 1
 
 
-def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
+def test_the_model_gets_public_stories_rules_and_feed_titles_without_private_data():
     creator = Trader.objects.create(name="Секретный Иван", pseudonym="Ваня", balance=Decimal(1000),
                                     telegram_chat_id=987654321)
     services.create_market(creator, title="Сдаст ли поток матанализ без пересдач?", criteria="ДА — если все сдадут",
@@ -127,7 +141,7 @@ def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
     assert body["model"] == "m" and body["tools"][0]["type"] == "openrouter:web_search"
     assert body["reasoning"] == {"effort": "low"} and body["max_tokens"] == 32000
     system = body["messages"][0]["content"]
-    assert "Сегодня 2026-11-20" in system and "Запрещено" in system and '"games" (Игры)' in system
+    assert "2026-11-20" in system and "политику" in system and "games (Игры)" in system
     assert post.call_args.args[0] == "https://llm.example/api/v1/chat/completions"
 
 
@@ -142,7 +156,7 @@ def test_the_model_gets_only_the_date_rules_and_open_feed_titles():
     item(0, closes_at="2026-11-20T10:30"),                                 # less than an hour
     item(0, closes_at="2026-11-19T10:00"),                                 # past
     item(0, resolves_at="2026-11-24T23:59"),                               # before the end of trading
-    item(0, closes_at="2026-12-04T10:00", resolves_at="2026-12-05T00:00"),  # past the 14-day horizon
+    item(0, closes_at="2026-12-04T10:00", resolves_at="2026-12-05T00:00"),  # past the news horizon
     item(0, closes_at="25.11.2026"),
     item(0, source="https://made-up.example/"),                            # not from the search results
     item(0, source="http://news0.example/page"),
@@ -157,7 +171,10 @@ def test_a_bad_proposal_is_dropped_and_the_good_one_kept(bad):
     assert [d.title for d in drafts()] == [TITLES[1][0]]
 
 
-def test_celebrity_gossip_is_allowed():
+def test_celebrity_gossip_is_allowed(monkeypatch):
+    monkeypatch.setattr(news, "collect", lambda now: [
+        news.Story("Блогер и певица на сцене", "", URL, now),
+        news.Story("Афиша выступлений певицы", "", url(1), now - timedelta(hours=1))])
     # Spec «Запрещённые темы», 18.12.2026: celebrities' private life is fine, their health is not.
     gossip = item(0, question="Объявят ли о свадьбе блогер и певица до декабря?",
                   rules="ДА — если пара объявит о свадьбе в соцсетях.\nНЕТ — если не объявит до срока.")
@@ -167,7 +184,7 @@ def test_celebrity_gossip_is_allowed():
 
 
 def test_the_last_day_of_the_horizon_is_fine():
-    count, _ = run(message([item(0, closes_at="2026-12-04T10:00", resolves_at="2026-12-04T23:59")]))
+    count, _ = run(message([item(0, closes_at="2026-11-26T10:00", resolves_at="2026-11-27T10:00")]))
     assert count == 1
 
 
@@ -202,7 +219,7 @@ def test_similar_to_an_open_market_or_to_each_other_is_dropped():
 
 def test_a_skipped_draft_does_not_come_back():
     run(message([item(0)]))
-    MarketDraft.objects.update(skipped_at=NOW)
+    MarketDraft.objects.update(skipped_at=NOW, news_published_at=None)  # previous unscored edition
     later = NOW + timedelta(days=1)
     count, post = run(message([item(0, question="Выйдет ли обновление 2.0 для Cyberpunk до конца ноября?"), item(1)]),
                       now=later)
@@ -218,7 +235,7 @@ def test_a_draft_whose_market_waits_for_its_check_does_not_come_back():
     q = services.create_market(creator, title=TITLES[2][0], criteria="ДА — если покажет", category="tech",
                                closes_at=NOW + timedelta(days=3), resolves_at=NOW + timedelta(days=4))
     Question.objects.filter(pk=q.pk).update(publication_state=Question.Publication.REVIEW)
-    MarketDraft.objects.update(question=q)
+    MarketDraft.objects.update(question=q, news_published_at=None)
     count, _ = run(message([item(2), item(1)]), now=NOW + timedelta(days=1))
     assert count == 1 and last_run().props["dropped"] == {"similar": 1}
 
@@ -245,8 +262,9 @@ def test_an_old_used_draft_no_longer_blocks_a_new_one():
 
 def test_a_live_draft_is_not_offered_again():
     run(message([item(0)]))
-    count, _ = run(message([item(0), item(1)]), now=NOW + timedelta(days=1))
+    count, post = run(message([item(1, article=1)]), now=NOW + timedelta(days=1))
     assert count == 1
+    assert "Cyberpunk" not in str(json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["stories"])
 
 
 @pytest.mark.parametrize("setting,value", [("FEED_DRAFTS_ENABLED", False), ("AI_RESOLVE_API_KEY", ""),
@@ -267,7 +285,8 @@ def test_one_request_a_day_even_after_a_failure():
         assert fd.tick(NOW) == 0
         assert fd.tick(NOW + timedelta(hours=1)) == 0
     assert post.call_count == 1
-    assert last_run().props == {"result": "error", "reason": "Timeout", "trends": 0, "youtube": 0}
+    assert last_run().props == {"result": "error", "reason": "Timeout", "rss": 6, "trends": 0,
+                                "youtube": 0, "eligible": 6}
     _, post = run(message([item(0)]), now=NOW + timedelta(hours=2))
     assert not post.called
     tomorrow = NOW + timedelta(days=1)
@@ -352,8 +371,8 @@ def test_every_moderator_gets_a_preview_once(telegram, draft):
     sent = telegram.of("sendMessage")
     assert sorted(d["chat_id"] for d in sent) == [123, 456]
     text = sent[0]["text"]
-    for part in (TITLES[0][0], "Как определяем результат:", "Приём прогнозов — до 25.11 23:59 МСК",
-                 "Итог — 27.11 23:59 МСК", "Категория: Игры", f"Источник: news0.example — {url(0)}",
+    for part in (TITLES[0][0], f"Интересность {draft.news_interest['total']}/100", "Новизна", "Как определяем результат:", "Приём прогнозов — до 25.11 23:59 МСК",
+                 "Итог — 26.11 23:59 МСК", "Категория: Игры", f"Источник: news0.example — {url(0)}",
                  "Итог проверит ИИ."):
         assert part in text
     buttons = sent[0]["reply_markup"]["inline_keyboard"][0]
@@ -481,18 +500,23 @@ def test_only_moderators_and_only_feed_drafts(telegram, draft, anya):
 TRENDS_RSS = """<?xml version="1.0" encoding="UTF-8"?>
 <rss xmlns:ht="https://trends.google.com/trending/rss" version="2.0"><channel><title>Daily Search Trends</title>
 <item><title>новый клип моргенштерна</title><ht:approx_traffic>50000+</ht:approx_traffic>
-<ht:news_item><ht:news_item_title>Клип набрал 5 млн за ночь</ht:news_item_title></ht:news_item>
+<pubDate>Fri, 20 Nov 2026 06:00:00 +0000</pubDate>
+<ht:news_item><ht:news_item_title>Клип набрал 5 млн за ночь</ht:news_item_title>
+<ht:news_item_url>https://music.example/video?utm_source=google</ht:news_item_url></ht:news_item>
 <ht:news_item><ht:news_item_title>Фанаты  ждут
- продолжения</ht:news_item_title></ht:news_item>
-<ht:news_item><ht:news_item_title>Третий заголовок</ht:news_item_title></ht:news_item></item>
+ продолжения</ht:news_item_title>
+<ht:news_item_url>https://music.example/second</ht:news_item_url></ht:news_item>
+<ht:news_item><ht:news_item_title>Третий заголовок</ht:news_item_title>
+<ht:news_item_url>https://music.example/third</ht:news_item_url></ht:news_item></item>
 <item><title>   </title></item>
 <item><title>финал лиги чемпионов</title><ht:approx_traffic>10000+</ht:approx_traffic></item>
 </channel></rss>""".encode()
 
 
 def page(body: bytes, status: int = 200):
-    response = MagicMock(content=body, status_code=status)
-    response.raise_for_status.side_effect = None if status == 200 else requests.HTTPError("boom")
+    response = MagicMock(status_code=status)
+    response.__enter__.return_value = response
+    response.iter_content.return_value = [body]
     return patch("market.feed_drafts.requests.get", return_value=response)
 
 
@@ -501,18 +525,20 @@ def trends_on(settings):
     settings.FEED_DRAFTS_TRENDS_URL = "https://trends.example/rss?geo=RU"
 
 
-def test_trends_go_to_the_model_as_data(trends_on):
+def test_trends_go_to_the_model_as_ranked_articles(trends_on, monkeypatch):
+    monkeypatch.setattr(news, "collect", lambda now: [])
     with page(TRENDS_RSS) as get:
-        count, post = run(message([item(0)]))
+        count, post = run(message([item(0, question="Выстрелит ли новый трек Моргенштерна?")]))
     assert count == 1 and get.call_args.args[0] == "https://trends.example/rss?geo=RU"
-    data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
-    assert data["trends"] == [
-        {"query": "новый клип моргенштерна", "searches": "50000+",
-         "news": ["Клип набрал 5 млн за ночь", "Фанаты ждут продолжения"]},
-        {"query": "финал лиги чемпионов", "searches": "10000+", "news": []},
-    ]
-    assert "trends" in post.call_args.kwargs["json"]["messages"][0]["content"]
-    assert last_run().props["trends"] == 2
+    [story] = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["stories"]
+    assert story["origin"] == "trends" and story["title"] == "Клип набрал 5 млн за ночь"
+    assert "50000+" in story["summary"] and "моргенштерна" in story["summary"]
+    assert story["published"] == "2026-11-20T06:00:00+00:00"
+    assert last_run().props["trends"] == 2 and last_run().props["selected"] == {"trends": 1}
+    [draft] = drafts()
+    assert draft.news_url == "https://music.example/video"
+    assert draft.news_interest["total"] == story["interest"]
+    assert "В Google Trends с 20.11 09:00" in fd.preview(draft)
 
 
 @pytest.mark.parametrize("trouble", [
@@ -526,7 +552,7 @@ def test_no_trends_still_asks_the_model(trends_on, trouble):
     with trouble():
         count, post = run(message([item(0)]))
     assert count == 1 and post.call_count == 1
-    assert json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["trends"] == []
+    assert last_run().props["selected"] == {"rss": 6}
     assert last_run().props["trends"] == 0
 
 
@@ -538,9 +564,11 @@ def test_no_trends_url_means_no_fetch(settings):
 
 
 def test_trends_are_capped(trends_on):
-    items = "".join(f"<item><title>тренд {i}</title></item>" for i in range(40))
+    items = "".join(f"""<item><title>тренд {i}</title><pubDate>2026-11-20T09:00:00+03:00</pubDate>
+        <ht:news_item><ht:news_item_title>Интересный заголовок {i}</ht:news_item_title>
+        <ht:news_item_url>https://news.example/{i}</ht:news_item_url></ht:news_item></item>""" for i in range(40))
     with page(f'<rss xmlns:ht="https://trends.google.com/trending/rss"><channel>{items}</channel></rss>'.encode()):
-        assert len(fd.fetch_trends()) == fd.TRENDS_MAX
+        assert len(news_inputs.trends(NOW)) == news_inputs.TRENDS_MAX
 
 
 # --- YouTube trending ---------------------------------------------------------------------------
@@ -574,21 +602,21 @@ def youtube_on(settings):
 
 
 def test_youtube_trending_goes_to_the_model_and_its_video_may_be_the_source(youtube_on):
-    by_views = item(4, question="Наберёт ли клип Stray Kids 25 млн просмотров к 24 ноября?", source=VIDEO_URL)
+    by_views = item(4, article=1, question="Наберёт ли клип Stray Kids 25 млн просмотров к 26 ноября?", source=VIDEO_URL)
     with api() as get:
         count, post = run(message([by_views], cited=[]))
     params = get.call_args.kwargs["params"]
-    assert get.call_args.args[0] == fd.YOUTUBE_URL
+    assert get.call_args.args[0] == news_inputs.YOUTUBE_URL
     assert params["chart"] == "mostPopular" and params["regionCode"] == "RU" and params["key"] == KEY
     data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
-    assert data["youtube"] == [
-        {"title": 'Stray Kids "Irreplaceable" M/V', "channel": "JYP", "views": 10657919, "published": "2026-11-19",
-         "category": "музыка", "url": VIDEO_URL},
-        {"title": "Без просмотров", "channel": "", "views": None, "published": "", "category": "",
-         "url": "https://www.youtube.com/watch?v=zzzZZZ00000"},
-    ]
+    [video] = [s for s in data["stories"] if s["origin"] == "youtube"]
+    assert video["views"] == 10657919 and video["video_url"] == VIDEO_URL
+    assert video["published"] == "2026-11-19T09:00:00+00:00"
+    assert video["title"] == 'Stray Kids "Irreplaceable" M/V' and "JYP" in video["summary"]
+    assert video["interest"] == drafts()[0].news_interest["total"]
+    assert "Видео на YouTube от" in fd.preview(drafts()[0])
     assert count == 1 and drafts()[0].source_url == VIDEO_URL and drafts()[0].ai_source == "youtube.com"
-    assert last_run().props["youtube"] == 2
+    assert last_run().props["youtube"] == 1
     assert KEY not in post.call_args.kwargs["json"]["messages"][1]["content"]
 
 
@@ -607,7 +635,7 @@ def test_no_youtube_still_asks_the_model_and_never_logs_the_key(youtube_on, trou
     with api(**trouble):
         count, post = run(message([item(0)]))
     assert count == 1
-    assert json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])["youtube"] == []
+    assert last_run().props["youtube"] == 0 and last_run().props["selected"] == {"rss": 6}
     assert KEY not in caplog.text
 
 
@@ -620,35 +648,34 @@ def test_no_key_means_no_youtube_request(settings):
 
 def test_the_model_is_told_about_live_drafts_too():
     run(message([item(0)]))
-    _, post = run(message([item(1)]), now=NOW + timedelta(days=1))
+    _, post = run(message([item(1, article=1)]), now=NOW + timedelta(days=1))
     data = json.loads(post.call_args.kwargs["json"]["messages"][1]["content"])
     assert TITLES[0][0] in data["open_markets"]
 
 
-def test_the_prompt_asks_for_variety():
-    system = fd.system_prompt(NOW)
-    assert "не больше двух за раз" in system and "сплетни" in system and "youtube" in system
+def test_the_prompt_asks_for_variety_and_grounding():
+    _, post = run(message([]))
+    system = post.call_args.kwargs["json"]["messages"][0]["content"]
+    assert "максимум 2 на категорию" in system and "блогеры и мемы" in system
+    assert "Не больше одного вопроса каждого типа" in system and "про чарты" in system
+    assert "1–3 дня" in system and "video_url" in system and "open_markets" in system
 
 
-def test_the_prompt_asks_for_memes_and_caps_sport():
-    system = fd.system_prompt(NOW)
-    assert "не меньше половины вопросов — смешные и мемные" in system
-    assert "Про спорт (матчи, бои, турниры) — не больше двух вопросов за раз" in system
-    assert "хотя бы у половины итог — в ближайшие 3 дня" in system
-
-
-def test_one_template_about_different_things_is_not_a_duplicate():
-    views_a = item(4, question="Наберёт ли клип Stray Kids «Irreplaceable» 20 млн просмотров к вечеру воскресенья?")
-    views_b = item(5, question="Наберёт ли ролик Глента про Роблокс 3 млн просмотров к вечеру воскресенья?")
-    match_a = item(1, question="Победит ли СКА «Северсталь» в матче КХЛ 20 декабря?")
-    match_b = item(2, question="Победит ли «Металлург» «Автомобилист» в матче КХЛ 20 декабря?")
+def test_a_repeated_format_is_filtered_separately_from_duplicate_titles(monkeypatch):
+    monkeypatch.setattr(news, "collect", lambda now: [
+        news.Story("Подробности о " + name, "", url(i), now - timedelta(minutes=i))
+        for i, name in enumerate(["Глент", "Роблокс", "Северсталь", "Металлург"])])
+    views_a = item(0, question="Наберёт ли клип Глента 20 млн просмотров к вечеру воскресенья?")
+    views_b = item(1, question="Наберёт ли ролик про Роблокс 3 млн просмотров к вечеру воскресенья?")
+    match_a = item(2, question="Победит ли СКА «Северсталь» в матче КХЛ 20 декабря?", category="sport")
+    match_b = item(3, question="Победит ли «Металлург» «Автомобилист» в матче КХЛ 20 декабря?", category="sport")
     count, _ = run(message([views_a, views_b, match_a, match_b]))
-    assert count == 4
+    assert count == 3 and last_run().props["dropped"] == {"format": 1}
 
 
 def test_the_same_event_in_other_words_is_still_a_duplicate():
-    first = item(1, question="Победит ли «Барселона» «Реал Сосьедад» 19 декабря?")
-    again = item(2, question="Обыграет ли «Барселона» «Реал Сосьедад» с разницей в 2 мяча?")
+    first = item(1, question="Победит ли «Спартак» «Реал Сосьедад» 19 декабря?")
+    again = item(1, question="Обыграет ли «Спартак» «Реал Сосьедад» с разницей в 2 мяча?")
     count, _ = run(message([first, again]))
     assert count == 1 and last_run().props["dropped"] == {"similar": 1}
 
@@ -660,16 +687,18 @@ def test_drafts_now_keep_the_wanted_number_and_ask_for_a_few_more():
         out = StringIO()
         call_command("feed_drafts_now", "--count", "3", stdout=out)
     assert len(drafts()) == 3 and "Черновиков: 3" in out.getvalue()
-    assert "Предложи до 8 рынков" in post.call_args.kwargs["json"]["messages"][0]["content"]
+    assert "Число вариантов — до 6" in post.call_args.kwargs["json"]["messages"][0]["content"]
+    assert all(d.news_interest and d.news_url for d in drafts())
     manual = Event.objects.get(name=fd.MANUAL_EVENT)
     assert manual.props == {"result": "ok", "wanted": 3, "offered": 3, "dropped": {"limit": 3},
-                            "trends": 0, "youtube": 0}
+                            "trends": 0, "youtube": 0, "rss": 6, "eligible": 6, "shortlist": 6,
+                            "proposed": 6, "selected": {"rss": 6}}
 
 
 def test_drafts_now_do_not_block_the_daily_request():
     with http(message([item(0)])):
         call_command("feed_drafts_now", "--count", "1", stdout=StringIO())
-    count, post = run(message([item(1)]))
+    count, post = run(message([item(1, article=1)]))
     assert count == 1 and post.call_count == 1
 
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GiveawayState } from './api';
-import { missingToPlay, moscowDate, prizeList, rulesText, ticketRows, ticketsLabel } from './giveaway';
+import { missingToPlay, moscowDate, prizeList, rulesText, stripStatus, stripTitle, ticketRows, ticketsLabel } from './giveaway';
 
 const state = (me: Partial<GiveawayState['me']> = {}): GiveawayState => ({
   starts_at: '2026-12-18T00:00:00+03:00',
@@ -73,5 +73,23 @@ describe('giveaway texts', () => {
     expect(prizeList(['A'])).toBe('A');
     expect(prizeList(['A', 'B'])).toBe('A и B');
     expect(prizeList(['A', 'B', 'C'])).toBe('A, B и C');
+  });
+});
+
+describe('feed strip', () => {
+  it('leads with GTA: San Andreas, whatever the draw order, else with the first prize', () => {
+    expect(stripTitle(['iPhone SE', 'GTA: San Andreas', 'Motorola RAZR V3'])).toBe('Розыгрыш GTA: San Andreas');
+    expect(stripTitle(['iPhone SE'])).toBe('Розыгрыш iPhone SE');
+    expect(stripTitle([])).toBe('Розыгрыш');
+  });
+
+  it('says what is missing, my tickets, or that the giveaway is closed', () => {
+    const draw = '2026-12-31T18:00:00+03:00';
+    expect(stripStatus(state({ forecasts: 2, markets: 1 }), '9 дней', draw))
+      .toBe('До участия: 3 прогноза, 2 рынка');
+    expect(stripStatus(state({ plays: true, eligible: true, tickets: 4 }), '9 дней', draw)).toBe('У тебя 4 билета · осталось 9 дней');
+    expect(stripStatus(null, '9 дней', draw)).toBe('Осталось 9 дней');
+    expect(stripStatus(state({ plays: true }), '9 дней', draw)).toBe('Осталось 9 дней'); // the team plays without tickets
+    expect(stripStatus(state(), null, draw)).toBe('Приём билетов закрыт · жребий 31 декабря');
   });
 });

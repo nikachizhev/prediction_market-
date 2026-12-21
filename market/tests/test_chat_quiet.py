@@ -39,13 +39,18 @@ def old(market, days=2):
     market.refresh_from_db()
 
 
-def market_posts():
-    # A Monday tick can also record a skipped weekly leaderboard.
-    return ChatPost.objects.exclude(kind='weekly_top')
-
-
 def keys():
-    return set(market_posts().values_list("key", flat=True))
+    return set(ChatPost.objects.values_list("key", flat=True))
+
+
+@pytest.fixture(autouse=True)
+def no_weekly_top_unless_asked(request):
+    """The tick posts the weekly top-3 on Mondays: only the weekly-top tests see it, the rest pass on any day."""
+    if "weekly_top" in request.node.name:
+        yield
+        return
+    with patch("market.bot_chats._fill_weekly_top", return_value=0):
+        yield
 
 
 # --- the mode ----------------------------------------------------------------------------------
@@ -158,7 +163,7 @@ def test_ticked_market_is_announced_without_waiting_for_premoderation(bot):
     market = chat_market(group, make("Автор"), announce=True)
     assert market.publication_state == "approved" and market.background_check == "pending"
     assert bot_chats.tick(msk(12))["queued"] == 1
-    assert market_posts().get().key == f"new:{market.pk}"
+    assert ChatPost.objects.get().key == f"new:{market.pk}"
 
 
 @pytest.mark.django_db
@@ -173,12 +178,12 @@ def test_three_chat_members_announce_a_quiet_market(bot):
     GroupMembership.objects.filter(group=group, trader=leaver).update(status="left")
     # A second bet by the same member is still one participant.
     services.buy(trader(ANYA), market, "no", 10)
-    assert bot_chats.tick(msk(12, 1))["queued"] == 0 and not market_posts().exists()
+    assert bot_chats.tick(msk(12, 1))["queued"] == 0 and not ChatPost.objects.exists()
     bettors(group, market, VERA)
     assert bot_chats.tick(msk(12, 2))["queued"] == 1
     market.refresh_from_db()
     assert market.announced_at == msk(12, 2)
-    post = market_posts().get()
+    post = ChatPost.objects.get()
     assert post.key == f"crowd:{market.pk}" and post.kind == "new_market"
     (sent,) = bot.sent("sendMessage", CHAT)
     assert sent["text"].startswith("В рынке уже 3 участника:\n«Перенесут ли коллоквиум?»\nВероятность ДА: ")
@@ -230,7 +235,7 @@ def test_market_from_a_message_replies_to_it_in_its_topic(bot, forum):
     MarketDraft.objects.create(code="d1", trader=author, group=group, source_message_id=555, thread_id=42,
                                title=market.title, question=market, expires_at=timezone.now() + timedelta(hours=24))
     assert bot_chats.tick(msk(12))["queued"] == 1
-    post = market_posts().get()
+    post = ChatPost.objects.get()
     assert post.payload["reply_parameters"] == {"message_id": 555, "allow_sending_without_reply": True}
     (sent,) = bot.sent("sendMessage", CHAT)
     assert sent["reply_parameters"] == {"message_id": 555, "allow_sending_without_reply": True}
