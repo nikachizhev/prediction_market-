@@ -23,7 +23,8 @@ interface MarketCardViewProps {
   /** Pause before the sparkline draws, ms (the feed cascade). */
   drawDelay?: number;
   onTrade: (market: MarketCard, side: Side) => void;
-  onStar: (market: MarketCard) => void;
+  /** Without it the card has no star: the feed follows markets from their own page. */
+  onStar?: (market: MarketCard) => void;
   onImpression?: (market: MarketCard) => void;
   onOpen?: (market: MarketCard) => void;
 }
@@ -58,26 +59,28 @@ export const MarketCardView = memo(function MarketCardView({
           </span>
           {market.chat && <ChatTag chat={market.chat} />}
         </div>
-        <button
-          type="button"
-          className="star-button"
-          aria-pressed={market.starred}
-          aria-label={market.starred ? 'Не следить за рынком' : 'Следить за рынком'}
-          onClick={() => onStar(market)}
-        >
-          <svg
-            width="22"
-            height="22"
-            viewBox="0 0 24 24"
-            fill={market.starred ? 'var(--gold)' : 'none'}
-            stroke={market.starred ? 'var(--gold)' : 'var(--sub)'}
-            strokeWidth="1.8"
-            strokeLinejoin="round"
-            aria-hidden="true"
+        {onStar && (
+          <button
+            type="button"
+            className="star-button"
+            aria-pressed={market.starred}
+            aria-label={market.starred ? 'Не следить за рынком' : 'Следить за рынком'}
+            onClick={() => onStar(market)}
           >
-            <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
-          </svg>
-        </button>
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill={market.starred ? 'var(--gold)' : 'none'}
+              stroke={market.starred ? 'var(--gold)' : 'var(--sub)'}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" />
+            </svg>
+          </button>
+        )}
       </div>
 
       <h2 className="market-title">

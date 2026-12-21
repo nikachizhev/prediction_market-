@@ -1,24 +1,42 @@
-/* Giveaway 18–30.12.2026: the feed banner and the «Розыгрыш» screen. */
+/* Giveaway 18–30.12.2026: the feed strip and the «Розыгрыш» screen. */
 
-.giveaway-banner {
+/* One line above the feed: the whole strip is the link, so the feed starts right below it. */
+.giveaway-strip {
   margin: 0 var(--gutter) 12px;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 1px solid var(--gold-ink, var(--ink));
+  border-radius: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.giveaway-strip-text {
+  flex: 1 1 auto;
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  border: 1.5px solid var(--gold-ink, var(--ink));
+  gap: 2px;
 }
 
-.giveaway-banner-title {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.25;
+.giveaway-strip-title,
+.giveaway-strip-status {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.giveaway-banner-status {
-  margin: 0;
-  font-size: 14px;
+.giveaway-strip-title {
+  font-size: 15px;
   font-weight: 600;
+}
+
+.giveaway-strip-status {
+  font-size: 13px;
   color: var(--gold-ink, var(--ink));
   font-variant-numeric: tabular-nums;
 }

@@ -6,6 +6,12 @@
   gap: 14px;
 }
 
+/* «Мои чаты», moved here from the feed: scrolls edge to edge under the title. */
+.mine-header .feed-chats {
+  margin: 0 calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+}
+
 .mine-title {
   font-size: 28px;
   line-height: 1.1;

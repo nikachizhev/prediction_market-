@@ -1,11 +1,11 @@
 {
   "feed": {
     "title": "Лента",
-    "firstScreen": 21,
-    "total": 46,
-    "primary": 1,
-    "small": 7,
-    "words": 96
+    "firstScreen": 13,
+    "total": 28,
+    "primary": 0,
+    "small": 0,
+    "words": 107
   },
   "market": {
     "title": "Рынок",
