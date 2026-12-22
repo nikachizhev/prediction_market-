@@ -2,7 +2,7 @@ import { defineConfig } from '@playwright/test';
 
 // Interface density budgets: the built app (vite preview of dist/) on a phone screen,
 // API answers replayed from e2e/fixtures. See docs/development.md, «Плотность интерфейса».
-const port = 4173;
+const port = process.env.BROWSER_COVERAGE === '1' ? 4178 : 4173;
 
 export default defineConfig({
   testDir: './e2e',
