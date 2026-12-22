@@ -348,6 +348,7 @@ export function Onboarding() {
               <MainAction text="Дальше" variant="ink" onClick={() => setStep(2)} />
             ) : (
               <MainAction
+                inline
                 text={side ? `Прогноз ${sideLabel(side)} на ${stake}` : 'Выбери ДА или НЕТ'}
                 color={side ? SIDE_FILL[side] : undefined}
                 disabled={!side || !market}

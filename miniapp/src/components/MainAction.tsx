@@ -6,6 +6,8 @@ interface MainActionProps {
   text: string;
   onClick: () => void;
   disabled?: boolean;
+  /** Render rapidly changing labels in the same React commit as their inputs. */
+  inline?: boolean;
   /** Hex colour (Telegram's MainButton does not understand CSS variables). */
   color?: string;
   /** Shows progress and ignores taps. */
@@ -22,8 +24,8 @@ interface MainActionProps {
 const ACCENT = '#FF4A32';
 const ACCENT_INK = '#12060A';
 
-export function MainAction({ text, onClick, disabled = false, color, busy = false, variant = 'primary' }: MainActionProps) {
-  const inTelegram = isTelegram();
+export function MainAction({ text, onClick, inline = false, disabled = false, color, busy = false, variant = 'primary' }: MainActionProps) {
+  const inTelegram = !inline && isTelegram();
   const handler = useRef(onClick);
   handler.current = onClick;
   const blocked = useRef(disabled || busy);
