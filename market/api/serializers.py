@@ -12,7 +12,7 @@ from django.utils import timezone
 from .. import assist, notify_levels, services
 from ..bot_notifications import group_of, notify_settings, quiet_mode
 from ..honor import frame as honor_frame
-from ..models import CATEGORIES, MarketSubscription, Position, Question, Trade, Trader
+from ..models import CATEGORIES, LedgerEntry, MarketSubscription, Position, Question, Trade, Trader
 from ..notifications import visible_notifications
 
 CENT = Decimal("0.01")
@@ -332,6 +332,44 @@ def _can_brag(question: Question, trader: Trader) -> bool:
     return can_brag(trader, question)
 
 
+RECEIPT_LINES = (
+    (LedgerEntry.Kind.BUY, "Покупки с комиссиями"),
+    (LedgerEntry.Kind.SELL, "Выручка от продаж"),
+    (LedgerEntry.Kind.PAYOUT, "Выплата по исходу"),
+    (LedgerEntry.Kind.REFUND, "Возврат по рынку"),
+    (LedgerEntry.Kind.CREATION, "Создание рынка"),
+    (LedgerEntry.Kind.SUBSIDY_RETURN, "Возврат за создание"),
+    (LedgerEntry.Kind.CREATOR_FEE, "Комиссия создателю"),
+    (LedgerEntry.Kind.DISPUTE, "Залог за спор"),
+    (LedgerEntry.Kind.DISPUTE_REFUND, "Возврат залога за спор"),
+    (LedgerEntry.Kind.PROPOSAL_BOND, "Залог за предложение итога"),
+    (LedgerEntry.Kind.PROPOSAL_BOND_REFUND, "Возврат залога за предложение итога"),
+    (LedgerEntry.Kind.PROPOSER_FEE, "Вознаграждение за итог"),
+)
+
+
+def settlement_receipt(question: Question, trader: Trader, submarkets: list[Question]) -> dict | None:
+    if question.status not in (Question.Status.RESOLVED, Question.Status.ANNULLED):
+        return None
+    ids = [question.pk, *(sub.pk for sub in submarkets if sub.group_id == question.group_id)]
+    amounts = dict(
+        LedgerEntry.objects.filter(question_id__in=ids, trader=trader,
+                                   kind__in=[kind for kind, _ in RECEIPT_LINES])
+        .order_by().values("kind").annotate(total=Sum("amount")).values_list("kind", "total")
+    )
+    if not amounts:
+        return None
+    if LedgerEntry.Kind.BUY in amounts:
+        settlement_kind = (LedgerEntry.Kind.PAYOUT if question.status == Question.Status.RESOLVED
+                           else LedgerEntry.Kind.REFUND)
+        amounts.setdefault(settlement_kind, Decimal(0))
+    return {
+        "lines": [{"kind": kind, "label": label, "amount": money(amounts[kind])}
+                  for kind, label in RECEIPT_LINES if kind in amounts],
+        "total": money(sum(amounts.values())),
+    }
+
+
 def detail(question: Question, trader: Trader) -> dict:
     from .. import services
     now = timezone.now()
@@ -362,6 +400,7 @@ def detail(question: Question, trader: Trader) -> dict:
     if is_creator and question.ai_check:
         data["ai_check"], data["ai_source"] = True, question.ai_source
     submarkets = list(question.submarkets.all().order_by("id"))
+    data["settlement_receipt"] = settlement_receipt(question, trader, submarkets)
     if submarkets:
         data["submarkets"] = [_submarket_detail(s, trader, now=now) for s in submarkets]
     return data

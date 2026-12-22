@@ -411,3 +411,75 @@ def test_intuition_rating_endpoint(anya):
     assert data["me"]["value"] == "1024"
     assert data["me"]["predictions"] == 1
     assert data["items"][0]["is_me"]
+
+
+def test_settlement_receipt_uses_own_actual_balance_changes(anya, boris, client):
+    market = market_by(1002)
+    user = trader(1001)
+    start = user.balance
+    path = f"markets/{market.pk}"
+    purchase = services.buy(user, market, "yes", 50)
+    sale = services.sell(user, market, "yes", purchase.shares / 2)
+    assert anya.get(path)[1]["settlement_receipt"] is None
+
+    services.resolve(market, "yes")
+    user.refresh_from_db()
+    receipt = anya.get(path)[1]["settlement_receipt"]
+    assert {row["kind"]: Decimal(row["amount"]) for row in receipt["lines"]} == {
+        "buy": -purchase.cost, "sell": -sale.cost,
+        "payout": market.payouts.get(trader=user).amount,
+    }
+    assert Decimal(receipt["total"]) == user.balance - start
+
+    author_receipt = boris.get(path)[1]["settlement_receipt"]
+    assert {row["kind"] for row in author_receipt["lines"]} == {"creation", "subsidy_return", "creator_fee"}
+    observer = Api(client, 1003)
+    observer.post("session")
+    assert observer.get(path)[1]["settlement_receipt"] is None
+
+
+def test_annulled_multi_market_receipt_combines_options(anya, boris):
+    market = market_by(1002, options=["Первый", "Второй"])
+    first, second = market.submarkets.order_by("pk")
+    services.buy(trader(1001), first, "yes", 25)
+    services.buy(trader(1001), second, "no", 40)
+    services.annul(market)
+
+    receipt = anya.get(f"markets/{market.pk}")[1]["settlement_receipt"]
+    assert {row["kind"]: row["amount"] for row in receipt["lines"]} == {"buy": "-65.00", "refund": "65.00"}
+    assert receipt["total"] == "0.00"
+
+
+def test_losing_receipt_includes_zero_payout(anya, boris):
+    market = market_by(1002)
+    services.buy(trader(1001), market, "no", 20)
+    services.resolve(market, "yes")
+    receipt = anya.get(f"markets/{market.pk}")[1]["settlement_receipt"]
+    assert {row["kind"]: row["amount"] for row in receipt["lines"]} == {"buy": "-20.00", "payout": "0.00"}
+    assert receipt["total"] == "-20.00"
+
+
+def test_private_receipt_waits_for_dispute_resolution_and_requires_membership(anya, boris):
+    author, player = trader(1002), trader(1001)
+    group = Group.objects.create(name="Закрытая", owner=author)
+    GroupMembership.objects.create(group=group, trader=author, status="active")
+    membership = GroupMembership.objects.create(group=group, trader=player, status="active")
+    market = market_by(1002)
+    market.group = group
+    market.save(update_fields=["group"])
+    services.buy(player, market, "no", 30)
+    now = timezone.now() - timedelta(minutes=1)
+    Question.objects.filter(pk=market.pk).update(deadline=now, resolves_at=now)
+    market.refresh_from_db()
+    market = services.propose_resolution(author, market, "yes")
+    services.open_dispute(player, market)
+    path = f"markets/{market.pk}"
+    assert anya.get(path)[1]["settlement_receipt"] is None
+
+    services.moderator_decide(market, "no")
+    receipt = anya.get(path)[1]["settlement_receipt"]
+    lines = {row["kind"]: Decimal(row["amount"]) for row in receipt["lines"]}
+    assert lines["dispute"] == -20 and lines["dispute_refund"] == 20
+    assert lines["payout"] > 0
+    membership.delete()
+    assert anya.get(path)[0] == 404
