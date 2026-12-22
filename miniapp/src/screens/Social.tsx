@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { request, type CalibrationBucket } from '../api';
+import { request, type TraderProfile, type CalibrationBucket } from '../api';
+import { Avatar } from '../components/Avatar';
+import { FrameCaption } from '../components/FrameCaption';
 import { Calibration } from '../components/Calibration';
 import { formatEnds } from '../format';
 import { shareLink } from '../market';
@@ -15,7 +17,7 @@ type Purchase = {
   side: 'yes' | 'no'; amount: string; at: string; shared: boolean; counted: boolean;
 };
 type Stream = { activity: Purchase[] };
-type Network = { people: (User & { state: State })[] };
+type Network = { people: (User & { state: State; photo_url: string | null })[] };
 type ActiveMarket = { id: number; title: string; closes_at: string | null };
 type ActiveBet = ActiveMarket & { market: number; side: 'yes' | 'no'; option: string | null };
 type Profile = {
@@ -97,8 +99,8 @@ export function Friends({ full = false }: { full?: boolean }) {
   const needle = full ? query.trim().toLocaleLowerCase('ru') : '';
   const people = (data?.people ?? []).filter(p => p.name.toLocaleLowerCase('ru').includes(needle));
   const groups = [
-    { title: 'Заявки', rows: [...people.filter(p => p.state === 'received'), ...people.filter(p => p.state === 'sent')] },
-    { title: 'Друзья', rows: people.filter(p => p.state === 'friends') },
+    { title: 'Заявки', limit: 4, rows: [...people.filter(p => p.state === 'received'), ...people.filter(p => p.state === 'sent')] },
+    { title: 'Друзья', limit: 3, rows: people.filter(p => p.state === 'friends') },
   ];
   const url = me.referral_link.replace(/startapp=.*/, 'startapp=friend_' + me.id);
   return <div className="screen social">
@@ -117,13 +119,17 @@ export function Friends({ full = false }: { full?: boolean }) {
     {status}
     {error && <p role="alert">{error}</p>}
     {data && !people.length && <p className="sub">{needle ? 'Никого не нашли' : 'Пока нет друзей и заявок'}</p>}
-    {groups.map(({ title, rows }) => rows.length > 0 && (
+    {groups.map(({ title, limit, rows }) => rows.length > 0 && (
       <section className="card social" key={title}>
         {full ? <strong>{title} · {rows.length}</strong> :
           <Link className="social-link" to="/friends/all">{title} · {rows.length}<span>Все →</span></Link>}
-        {(full ? rows : rows.slice(0, 4)).map(p => (
+        {(full ? rows : rows.slice(0, limit)).map(p => (
           <div className="social-row" key={p.id}>
-            <Link to={`/trader/${p.id}`}>{p.name} · №{p.id} →</Link>
+            <Link className="contact-link" to={`/trader/${p.id}`}>
+              <Avatar name={p.name} photo={p.photo_url} size={40} />
+              <span><strong>{p.name}</strong><span className="sub small">№{p.id}</span></span>
+              <span aria-hidden="true">→</span>
+            </Link>
             {p.state === 'sent' && <span className="sub small">Заявка отправлена</span>}
             {p.state === 'received' && <div className="social-actions">
               <button className="button-primary is-ink" disabled={saving || busy}
@@ -158,7 +164,7 @@ function ProfileMarkets({ id, data }: { id: number; data: Profile }) {
   const [showBets, setBets] = useState(false);
   const bets = showBets && data.state === 'friends';
   return <section className="card social">
-    {data.state !== 'friends' ? <strong>Активные рынки</strong> : <div className="person-tabs"  role="group" aria-label="Активность пользователя">
+    {data.state !== 'friends' ? <strong>Активные рынки</strong> : <div className="person-tabs" role="group" aria-label="Активность пользователя">
       <button type="button" aria-pressed={!bets} onClick={() => setBets(false)}>Активные рынки</button>
       <button type="button" aria-pressed={bets} onClick={() => setBets(true)}>Активные ставки</button>
     </div>}
@@ -173,20 +179,31 @@ function ProfileMarkets({ id, data }: { id: number; data: Profile }) {
   </section>;
 }
 
-export function Person({ id }: { id: number }) {
+export function Person({ trader }: { trader: TraderProfile }) {
+  const id = trader.id;
   const { data, status, send, busy } = useSocial<Profile>(`/social/people/${id}`);
+  const label = data?.subscribed ? 'Отключить уведомления о рынках' : 'Уведомлять о новых рынках';
   return <>
+    <header className="profile-head">
+      <Avatar name={trader.display_name} photo={trader.photo_url} size={64} frame={trader.frame} />
+      <div className="profile-who">
+        <div className="person-name">
+          <h1 className="profile-name">{trader.display_name}</h1>
+          {data && <button type="button" className="author-bell" title={label} aria-label={label}
+            aria-pressed={data.subscribed} disabled={busy}
+            onClick={() => send({ action: data.subscribed ? 'unsubscribe' : 'subscribe' })}>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill={data.subscribed ? 'currentColor' : 'none'}
+              stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
+            </svg>
+          </button>}
+        </div>
+        <FrameCaption frame={trader.frame} />
+      </div>
+    </header>
     <section className="card social">{status}
     {data && <>
       <span className="small sub">Игровой ID · {id}</span>
-      <button className="button-secondary author-bell" aria-pressed={data.subscribed} disabled={busy}
-        onClick={() => send({ action: data.subscribed ? 'unsubscribe' : 'subscribe' })}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill={data.subscribed ? 'currentColor' : 'none'}
-          stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
-        </svg>
-        {data.subscribed ? 'Отключить уведомления о рынках' : 'Уведомлять о новых рынках'}
-      </button>
       {data.state !== 'friends' && <span className="small sub">Ставки и статистика доступны только друзьям.</span>}
       {data.state === 'friends' && <strong>Вы друзья</strong>}
       {data.state === 'sent' && <span>Заявка отправлена</span>}

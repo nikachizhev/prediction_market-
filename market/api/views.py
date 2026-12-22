@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.http.response import HttpResponseBase
@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .. import chats, services
 from ..access import visible_questions
 from ..miniapp_auth import api_view
-from ..models import Challenge, FeedDismissal, Group, LedgerEntry, MarketComplaint, MarketSubscription, Position, Question, Trade, Trader
+from ..models import Challenge, FeedDismissal, Friendship, Group, LedgerEntry, MarketComplaint, MarketSubscription, Position, Question, Trade, Trader
 from ..services import MarketError
 from . import serializers as s
 from ..evidence import evidence_response
@@ -665,6 +665,10 @@ def trader_profile(request, pk: int):
     trader = participants().filter(pk=pk).first()
     if trader is None:
         return JsonResponse({"error": "Профиль не найден."}, status=404)
+    # Only profile opens count, not social refreshes or subscription changes.
+    first, second = sorted((request.trader.pk, trader.pk))
+    field = "views_by_first" if first == request.trader.pk else "views_by_second"
+    Friendship.objects.filter(first_id=first, second_id=second, accepted=True).update(**{field: F(field) + 1})
     return {"id": trader.pk, "display_name": trader.display_name, "photo_url": trader.photo_url or None,
             "frame": frame(trader), "badges": s.badges(trader, own=False)}
 

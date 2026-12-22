@@ -35,15 +35,21 @@
 .profile-pick.is-yes { color: var(--yes); }
 .profile-pick.is-no { color: var(--no); }
 
-.social .author-bell {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  white-space: normal;
-  height: auto;
-  min-height: 44px;
-  padding: 10px;
+.person-name, .contact-link { display: flex; align-items: center; gap: 10px; }
+.person-name { gap: 2px; }
+.author-bell {
+  display: grid;
+  place-items: center;
+  flex: 0 0 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--sub);
+  background: transparent;
+  cursor: pointer;
 }
-.author-bell svg { flex: none; }
+.author-bell[aria-pressed="true"] { color: var(--yes); }
+.author-bell:active { background: var(--yes-tint); }
 .social-row > a { display: flex; align-items: center; min-height: 44px; }
+.contact-link > span:nth-child(2) { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.contact-link > span:last-child { color: var(--sub); }

@@ -4,9 +4,7 @@ import { Person } from "./Social";
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { api, ApiError, type TraderProfile } from '../api';
-import { Avatar } from '../components/Avatar';
 import { BadgesCard } from '../components/Badges';
-import { FrameCaption } from '../components/FrameCaption';
 import { Skeleton } from '../components/Skeleton';
 import { earnedBadges } from '../rewards';
 import './profile.css';
@@ -86,14 +84,7 @@ export function TraderScreen() {
   const badges = Array.isArray(data.badges) ? earnedBadges(data.badges) : null;
   return (
     <div className="screen profile">
-      <header className="profile-head">
-        <Avatar name={data.display_name} photo={data.photo_url} size={64} frame={data.frame} />
-        <div className="profile-who">
-          <h1 className="profile-name">{data.display_name}</h1>
-          <FrameCaption frame={data.frame} />
-        </div>
-      </header>
-      <Person key={data.id} id={data.id} />
+      <Person key={data.id} trader={data} />
       {badges && <BadgesCard badges={badges} mine={false} />}
     </div>
   );

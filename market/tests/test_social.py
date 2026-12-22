@@ -312,3 +312,32 @@ def test_author_alert_at_publication(anya, boris, settings, moderated):
     settings.PREMODERATION_ENABLED = False
     services.create_question(**fields)
     assert notices.count() == 1
+
+
+def test_friend_order_uses_only_my_profile_opens(anya, boris):
+    a, b = trader(1001), trader(1002)
+    c = Trader.objects.create(telegram_chat_id=3001, name="Аарон", pseudonym="Аарон")
+    b.photo_url = "https://example.org/avatar.jpg"
+    b.save(update_fields=["photo_url"])
+    assert anya.get(f"traders/{b.pk}")[0] == 200
+    connect(anya, boris)
+    for who in (a, b):
+        Friendship.objects.create(first=who, second=c, requested_by=c, accepted=True)
+
+    def ids(client):
+        return [p["id"] for p in client.get("social")[1]["people"]]
+
+    assert ids(anya) == [c.pk, b.pk]
+    assert ids(boris) == [c.pk, a.pk]
+    for _ in range(2):
+        assert anya.get(f"traders/{b.pk}")[0] == 200
+    assert anya.get(f"traders/{c.pk}")[0] == 200
+    assert ids(anya) == [b.pk, c.pk]
+    assert ids(boris) == [c.pk, a.pk]
+    assert boris.get(f"traders/{a.pk}")[0] == 200
+    assert ids(boris) == [a.pk, c.pk]
+    row = anya.get("social")[1]["people"][0]
+    assert row == {"id": b.pk, "state": "friends", "name": b.display_name, "photo_url": b.photo_url}
+    anya.post(f"social/people/{b.pk}", {"action": "subscribe"})
+    pair = Friendship.objects.get(first=a, second=b)
+    assert (pair.views_by_first, pair.views_by_second) == (2, 1)

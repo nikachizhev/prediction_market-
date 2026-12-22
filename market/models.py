@@ -76,6 +76,8 @@ class Friendship(models.Model):
     first = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_first")
     second = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_second")
     requested_by = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friend_requests_sent")
+    views_by_first = models.PositiveBigIntegerField(default=0)
+    views_by_second = models.PositiveBigIntegerField(default=0)
     accepted = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
 

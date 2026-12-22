@@ -65,15 +65,20 @@ def friend_markets(me):
 def social(request):
     me = request.trader
     pairs = Friendship.objects.filter(Q(first=me) | Q(second=me))
-    states = {p.second_id if p.first_id == me.pk else p.first_id:
-              "friends" if p.accepted else "sent" if p.requested_by_id == me.pk else "received"
-              for p in pairs}
+    states, views = {}, {}
+    for pair in pairs:
+        first = pair.first_id == me.pk
+        other = pair.second_id if first else pair.first_id
+        states[other] = "friends" if pair.accepted else "sent" if pair.requested_by_id == me.pk else "received"
+        views[other] = pair.views_by_first if first else pair.views_by_second
+    contacts = sorted(people().filter(pk__in=states),
+                      key=lambda t: (-views[t.pk], t.display_name.casefold(), t.pk))
     # No names, sides, timestamps or purchase counts in the friends feed.
     from django.db.models.functions import Coalesce
     ids = eligible(me).annotate(root=Coalesce("question__parent_id", "question_id")).values(
         "root").annotate(last=Max("created_at")).order_by("-last").values_list("root", flat=True)[:50]
     markets = public().in_bulk(list(ids))
-    return {"people": [{**card(t), "state": states[t.pk]} for t in people().filter(pk__in=states)],
+    return {"people": [{**card(t), "photo_url": t.photo_url or None, "state": states[t.pk]} for t in contacts],
             "markets": [{"id": i, "title": markets[i].title} for i in ids if i in markets]}
 
 
