@@ -5,6 +5,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 
 from .. import bot_notifications, chats, rating
+from ..statistics import calibration
 from ..access import visible_questions
 from ..friends import accepted_ids
 from ..models import BotMessage, Friendship, MarketInvitation, Question, Trade, Trader
@@ -82,6 +83,50 @@ def positive(value):
     return value
 
 
+def active_public(now):
+    return visible_questions().filter(
+        Q(deadline=None) | Q(deadline__gt=now),
+        hidden_at=None, kind=Question.Kind.LMSR, status=Question.Status.OPEN,
+    )
+
+
+@endpoint("GET")
+def active_bets(request, pk):
+    """One entry per explicitly shared side still held on an active public market."""
+    if positive(pk) not in accepted_ids(request.trader) or not people().filter(pk=pk).exists():
+        return JsonResponse({"error": "Ставки доступны только друзьям."}, status=404)
+
+    active = active_public(timezone.now())
+    roots = active.filter(parent=None)
+    questions = active.filter(Q(parent=None) | Q(parent__in=roots))
+    trades = Trade.objects.filter(trader_id=pk, question__in=questions)
+    shared_questions = trades.filter(friends_shared_at__isnull=False).values("question_id")
+    history = trades.filter(question_id__in=shared_questions).order_by("pk")
+
+    # A full sale ends the disclosure for that side, even after a later private buy.
+    held = {}
+    disclosed = {}
+    for question_id, side, shares, shared_at, trade_id in history.values_list(
+            "question_id", "side", "shares", "friends_shared_at", "pk"):
+        key = (question_id, side)
+        held[key] = held.get(key, 0) + shares
+        if held[key] <= 0:
+            disclosed.pop(key, None)
+        elif shares > 0 and shared_at is not None:
+            disclosed[key] = trade_id
+
+    rows = (trades.filter(pk__in=disclosed.values(), friends_shared_at__isnull=False)
+            .select_related("question__parent").order_by("-pk"))
+    items = []
+    for trade in rows:
+        question = trade.question
+        root = question.parent or question
+        items.append({"id": trade.pk, "market": root.pk, "title": root.title, "side": trade.side,
+                      "option": (question.option_label or question.title) if question.parent_id else None,
+                      "closes_at": s.iso(root.deadline)})
+    return {"items": items}
+
+
 @endpoint("GET", "POST")
 @transaction.atomic
 def person(request, pk):
@@ -111,8 +156,11 @@ def person(request, pk):
     correct, count = rating.accuracy(other)
     return {"state": "none" if not pair else "friends" if pair.accepted else
             "sent" if pair.requested_by_id == me.pk else "received",
-            "profit": s.money(rating.realized_profit(other, None)), "correct": correct, "count": count,
-            "created": list(public().filter(creator=other).order_by("-pk").values("id", "title")[:10])}
+            "correct": correct, "count": count,
+            "calibration": calibration(other, public_only=True),
+            "created": [{"id": q.pk, "title": q.title, "closes_at": s.iso(q.deadline)}
+                        for q in active_public(timezone.now()).filter(parent=None, creator=other)
+                        .only("title", "deadline").order_by("-pk")]}
 
 
 @endpoint("GET", "POST")

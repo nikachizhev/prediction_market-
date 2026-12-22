@@ -94,11 +94,18 @@ def _bought_price(trade) -> float:
     return trade.prob_before if trade.side == Trade.Side.YES else 1 - trade.prob_before
 
 
-def calibration(trader) -> list[dict]:
+def calibration(trader, *, public_only=False) -> list[dict]:
     """«Когда ты покупаешь по 70%, сбывается в X%»: buys on resolved markets bucketed by price."""
     last = 100 // CALIBRATION_STEP - 1
     buckets: dict[int, list[int]] = {}
-    for trade in _resolved_buys(trader):
+    buys = _resolved_buys(trader)
+    if public_only:
+        from django.db.models import Q
+        from .access import visible_questions
+        public = visible_questions().filter(hidden_at=None)
+        visible = public.filter(Q(parent=None) | Q(parent__in=public))
+        buys = buys.filter(friends_counted=True, question__in=visible)
+    for trade in buys:
         index = min(int(_bought_price(trade) * 100) // CALIBRATION_STEP, last)
         bucket = buckets.setdefault(index, [0, 0])
         bucket[0] += 1

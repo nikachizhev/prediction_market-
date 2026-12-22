@@ -163,3 +163,78 @@ def test_friend_feed_chat_requires_access(anya, boris):
     assert not boris.get("markets", sort="archive")[1]["items"]
     chats.set_membership(g, b, False)
     assert not boris.get("markets", sort="archive")[1]["items"]
+
+
+def test_profile_accuracy_and_active_authored_markets(anya, boris):
+    from django.utils import timezone
+    a = trader(1001)
+    url = f"social/people/{a.pk}"
+    assert boris.get(url)[1]["count"] == 0
+    assert boris.get(url)[1]["calibration"] == []
+    for side in ("yes", "no"):
+        q = team_market()
+        services.buy(a, q, side, 10, friends_counted=True)
+        services.resolve(q, "yes")
+    active = team_market()
+    expired = team_market()
+    active.creator = expired.creator = a
+    expired.deadline = timezone.now()
+    active.save()
+    expired.save()
+    data = boris.get(url)[1]
+    assert (data["correct"], data["count"]) == (1, 2)
+    assert data["calibration"] == [{"price": 50, "count": 2, "hits": 1}]
+    assert "profit" not in data
+    assert [row["id"] for row in data["created"]] == [active.pk]
+
+
+def test_public_calibration_excludes_private_hidden_and_opted_out_buys(anya, boris):
+    from django.utils import timezone
+    a = trader(1001)
+    private, hidden, excluded = team_market(), team_market(), team_market()
+    for q in (private, hidden, excluded):
+        services.buy(a, q, "yes", 10, friends_counted=q != excluded)
+        services.resolve(q, "yes")
+    private.group = Group.objects.create(name="Закрытый чат", kind="chat")
+    private.save(update_fields=["group"])
+    hidden.hidden_at = timezone.now()
+    hidden.save(update_fields=["hidden_at"])
+    assert boris.get(f"social/people/{a.pk}")[1]["calibration"] == []
+    assert anya.get("profile")[1]["calibration"] == [{"price": 50, "count": 3, "hits": 3}]
+
+
+def test_profile_bets_visibility_sale_and_private_reentry(anya, boris):
+    a = trader(1001)
+    q = team_market()
+    url = f"social/people/{a.pk}/bets"
+    trade = services.buy(a, q, "yes", 20, friends_counted=True)
+    assert boris.get(url)[0] == 404
+    connect(anya, boris)
+    assert not boris.get(url)[1]["items"]
+    share_url = f"social/markets/{q.pk}"
+    anya.post(share_url, {"trade": trade.pk, "share": True})
+    item, = boris.get(url)[1]["items"]
+    assert item["market"] == q.pk and item["side"] == "yes"
+    assert "amount" not in item
+    anya.post(share_url, {"trade": trade.pk, "share": False})
+    assert not boris.get(url)[1]["items"]
+    anya.post(share_url, {"trade": trade.pk, "share": True})
+    services.sell(a, q, "yes", trade.shares)
+    services.buy(a, q, "yes", 10)
+    assert not boris.get(url)[1]["items"]
+    Friendship.objects.all().delete()
+    assert boris.get(url)[0] == 404
+
+
+def test_profile_bet_disappears_at_deadline(anya, boris):
+    from django.utils import timezone
+    connect(anya, boris)
+    q = team_market()
+    a = trader(1001)
+    trade = services.buy(a, q, "no", 20)
+    anya.post(f"social/markets/{q.pk}", {"trade": trade.pk, "share": True})
+    url = f"social/people/{a.pk}/bets"
+    assert boris.get(url)[1]["items"]
+    q.deadline = timezone.now()
+    q.save(update_fields=["deadline"])
+    assert not boris.get(url)[1]["items"]
