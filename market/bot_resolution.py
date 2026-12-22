@@ -358,7 +358,7 @@ def send_results(question: Question) -> None:
     root = question.parent or question
     subs = list(root.submarkets.all().order_by("id"))
     family_ids = [root.pk, *(s.pk for s in subs)]
-    markup = {"inline_keyboard": [[app_button("Открыть рынок", f"market/{root.pk}")]]}
+    markup = {"inline_keyboard": [[app_button("Посмотреть расчёт", f"market/{root.pk}?receipt=1")]]}
     _proposer_result(root, markup)
     if subs:
         summary = ", ".join(f"{s.option_label or s.title}: {'ДА' if s.outcome == 'yes' else 'НЕТ'}" for s in subs)

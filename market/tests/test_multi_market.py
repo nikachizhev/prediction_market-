@@ -167,7 +167,8 @@ def test_timeout_cancellation_sends_single_combined_refund_message(bot, django_c
     assert msg.question_id == root.pk
     assert msg.text == "Рынок «Защита кончится до ...» отменён. Возврат: +103.00."
     btn = msg.payload["reply_markup"]["inline_keyboard"][0][0]
-    assert btn["web_app"]["url"] == f"https://example.test/app/market/{root.pk}"
+    assert btn["text"] == "Посмотреть расчёт"
+    assert btn["web_app"]["url"] == f"https://example.test/app/market/{root.pk}?receipt=1"
 
 
 def test_variant_b_bot_dialog_and_final_settlement(bot, django_capture_on_commit_callbacks):

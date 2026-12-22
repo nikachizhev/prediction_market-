@@ -203,7 +203,10 @@ def test_worker_finalizes_and_sends_results_once(people, market, bot):
     assert done["finalized"] == 1 and done["results"] == 1 and done["sent"] == 2
     texts = {c.args[0]: (c.args[1], c.kwargs) for c in bot.call_args_list}
     assert texts[2][0].startswith("Ты угадал! +") and texts[2][1].get("message_effect_id")
-    assert texts[2][1]["reply_markup"]["inline_keyboard"][0][0]["text"] == "Открыть рынок"
+    for chat_id in (2, 3):
+        button = texts[chat_id][1]["reply_markup"]["inline_keyboard"][0][0]
+        assert button["text"] == "Посмотреть расчёт"
+        assert button["web_app"]["url"].endswith(f"/app/market/{market.pk}?receipt=1")
     assert "мимо" in texts[3][0] and "message_effect_id" not in texts[3][1]
     calls = bot.call_count
     with patch("django.utils.timezone.now", return_value=later):
