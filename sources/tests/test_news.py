@@ -47,7 +47,8 @@ def test_bad_story_is_excluded(changes):
     assert not news.parse_feed(rss(**changes), NOW)
 
 
-@pytest.mark.parametrize("body", [b"<!DOCTYPE x><rss/>", b"<rss>\0", b" " * (news.MAX_BYTES + 1)])
+@pytest.mark.parametrize("body", [b"<!DOCTYPE x><rss/>", b"<rss>\0", b" " * (news.MAX_BYTES + 1)],
+                         ids=['doctype', 'nul-byte', 'oversize'])
 def test_unsafe_document_is_rejected(body):
     with pytest.raises(ValueError):
         news.parse_feed(body, NOW)
@@ -201,7 +202,8 @@ def test_default_edition_uses_one_request_and_finds_five_compatible_drafts(model
     assert "8–10" in prompt and "4–5" in prompt
     assert list(MarketDraft.objects.order_by("pk").values_list("news_url", flat=True)) == [s.url for s in stories[1:6]]
     stats = Event.objects.get(name="news_drafts_request").props
-    assert stats == {"eligible": 10, "shortlist": 10, "proposed": 10, "offered": 5, "dropped": {"repeat": 5}}
+    assert stats == {"eligible": 10, "shortlist": 10, "proposed": 10, "offered": 5, "dropped": {"repeat": 5},
+                     "rss": 10, "trends": 0, "youtube": 0, "selected": {"rss": 10}}
     assert not Question.objects.exists()
 
 

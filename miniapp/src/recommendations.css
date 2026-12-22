@@ -11,5 +11,4 @@
   font-size: clamp(12px, 3.5vw, 14px);
 }
 .feed .sort-row{flex-wrap:wrap;gap:8px}
-.recommendation-note{font-size:12px;line-height:1.6;margin:0 0 16px}.recommendation-note a{color:var(--yes)}
 .interest-settings{padding:20px;margin-bottom:16px}.interest-chips{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}.interest-settings .restore-hidden{margin-top:10px}.interest-settings .button-secondary{width:100%}

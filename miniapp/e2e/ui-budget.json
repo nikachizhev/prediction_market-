@@ -1,0 +1,114 @@
+{
+  "feed": {
+    "title": "Лента",
+    "firstScreen": 13,
+    "total": 28,
+    "primary": 0,
+    "small": 0,
+    "words": 107
+  },
+  "market": {
+    "title": "Рынок",
+    "firstScreen": 10,
+    "total": 14,
+    "primary": 0,
+    "small": 5,
+    "words": 90
+  },
+  "trade": {
+    "title": "Окно ставки",
+    "firstScreen": 9,
+    "total": 9,
+    "primary": 1,
+    "small": 5,
+    "words": 68
+  },
+  "create": {
+    "title": "Создание рынка с ИИ",
+    "firstScreen": 5,
+    "total": 5,
+    "primary": 1,
+    "small": 0,
+    "words": 29
+  },
+  "create-manual": {
+    "title": "Создание рынка вручную",
+    "firstScreen": 12,
+    "total": 13,
+    "primary": 1,
+    "small": 7,
+    "words": 103
+  },
+  "challenge": {
+    "title": "Вызов другу",
+    "firstScreen": 11,
+    "total": 11,
+    "primary": 1,
+    "small": 0,
+    "words": 55
+  },
+  "rating": {
+    "title": "Рейтинг",
+    "firstScreen": 17,
+    "total": 17,
+    "primary": 0,
+    "small": 17,
+    "words": 90
+  },
+  "profile": {
+    "title": "Профиль",
+    "firstScreen": 8,
+    "total": 24,
+    "primary": 1,
+    "small": 14,
+    "words": 66
+  },
+  "trader": {
+    "title": "Чужой профиль",
+    "firstScreen": 1,
+    "total": 1,
+    "primary": 1,
+    "small": 0,
+    "words": 21
+  },
+  "mine": {
+    "title": "Мои",
+    "firstScreen": 8,
+    "total": 8,
+    "primary": 0,
+    "small": 6,
+    "words": 75
+  },
+  "news": {
+    "title": "Новости",
+    "firstScreen": 8,
+    "total": 8,
+    "primary": 0,
+    "small": 3,
+    "words": 19
+  },
+  "notifications": {
+    "title": "Уведомления",
+    "firstScreen": 6,
+    "total": 6,
+    "primary": 0,
+    "small": 4,
+    "words": 29
+  },
+  "giveaway": {
+    "title": "Розыгрыш",
+    "firstScreen": 2,
+    "total": 2,
+    "primary": 1,
+    "small": 0,
+    "words": 164
+  },
+  "multi-market": {
+    "title": "Мультирынок",
+    "firstScreen": 12,
+    "total": 18,
+    "primary": 0,
+    "small": 5,
+    "words": 100
+  }
+}

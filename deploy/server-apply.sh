@@ -92,7 +92,7 @@ ENV
 	done
 	echo "Next backup: $(systemctl show pm-backup.timer -P NextElapseUSecRealtime)"
 	echo "Revision: $(cat "$APP/REVISION" 2>/dev/null || echo unknown)"
-	curl -s -o /dev/null -w "Local /app/: HTTP %{http_code}\n" http://127.0.0.1:8000/app/ || true
+	curl -s -H "Host: $HOST" -H "X-Forwarded-Proto: https" -o /dev/null -w "Local /app/: HTTP %{http_code}\n" http://127.0.0.1:8000/app/ || true
 }
 
 apply "$@"

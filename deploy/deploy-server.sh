@@ -4,6 +4,8 @@
 # Builds the Mini App locally from that commit, copies the code with rsync (server .env, media and
 # the database stay) and runs deploy/server-apply.sh there. Needs git, node/npm, rsync and SSH by key.
 # Override the target with DEPLOY_SERVER=root@<ip> and DEPLOY_HOST=<dns name for HTTPS>.
+# Refuses a ref that is not exactly what origin/main has, or that lacks the commit live on the server
+# (deploy/check-deploy.sh); DEPLOY_FORCE=1 overrides that for a deliberate rollback.
 set -euo pipefail
 
 REF="${1:-main}"
@@ -14,6 +16,13 @@ APP=/opt/prediction_market/app
 cd "$(git rev-parse --show-toplevel)"
 # An annotated tag has its own object id: always record the commit it points to.
 REV="$(git rev-parse --short "$REF^{commit}")"
+
+# whoever deploys gets the repo's git hooks too (pre-push: merge main first, no conflict markers, one migration leaf)
+[ "$(git config core.hooksPath || true)" = ".githooks" ] || git config core.hooksPath .githooks
+
+echo "==> Checking $REF against origin/main and the server"
+LIVE="$(ssh "$SERVER" "cat $APP/REVISION 2>/dev/null" || true)"
+bash deploy/check-deploy.sh "$REF" "$LIVE"
 BUILD="$(mktemp -d)"
 trap 'rm -rf "$BUILD"' EXIT
 

@@ -1,5 +1,7 @@
 # Рынок прогнозов в Telegram
 
+[![GitHub CI](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml)
+
 Mini App и бот, в которых друзья, учебные группы и Telegram-чаты прогнозируют события на виртуальные монеты. Вход только через Telegram. Монеты нельзя купить или вывести.
 
 | | |
@@ -7,7 +9,7 @@ Mini App и бот, в которых друзья, учебные группы 
 | Попробовать | бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» |
 | Стенд | `https://2-56-179-137.sslip.io/app/` — это прод; Mini App открывается внутри Telegram, в обычном браузере API отвечает 401 |
 | Версия для защиты | тег [`defense-v1`](https://github.com/nikachizhev/prediction_market-/tree/defense-v1); материалы ниже относятся к нему |
-| Проверки | [CI в GitLab Т‑Образования](https://gitlab.t-education.com/spbu-mkn/guess/-/pipelines) (открывается из сети Т‑Образования), [команды для локального повтора](#проверки) |
+| Проверки | [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml), [CI в GitLab Т‑Образования](https://gitlab.t-education.com/spbu-mkn/guess/-/pipelines) (открывается из сети Т‑Образования), [команды для локального повтора](#проверки) |
 
 ## Критерии защиты
 
@@ -16,7 +18,7 @@ Mini App и бот, в которых друзья, учебные группы 
 | 1. Ценность и путь пользователя | Новичок по ссылке друга делает прогноз и получает выплату; развилка — ответил ли создатель и оспорили ли итог | [Путь пользователя](#путь-пользователя), [сценарий записи](docs/demo-script.md) | Бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» → прогноз |
 | 2. Архитектура | Покупка и выплата прослежены от нажатия до строки кода; где менять правило; почему LMSR | [docs/architecture.md](docs/architecture.md) | Пройти по ссылкам от [`services.buy`](market/services.py#L191) |
 | 3. Корректность | Монеты не создаются и не списываются дважды: три одинаковых запроса — одна сделка; без защиты скрипт это ловит | [evidence/repeat-purchase.txt](docs/evidence/repeat-purchase.txt), [контрольный прогон](docs/evidence/repeat-purchase-control.txt) | Запустить сервер по [«Попробовать»](#попробовать) → `scripts/repeat_purchase.py` |
-| 4. Проверяемость | 1435 + 1451 тестов бэкенда, 397 Mini App; таблица «сценарий → ожидание → факт → доказательство» | [docs/test-report.md](docs/test-report.md), [CI](https://gitlab.t-education.com/spbu-mkn/guess/-/pipelines) | Команды из [«Проверки»](#проверки) |
+| 4. Проверяемость | Тесты Django, Mini App и Playwright; таблица «сценарий → ожидание → факт → доказательство» | [docs/test-report.md](docs/test-report.md), [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) | Команды из [«Проверки»](#проверки) |
 | 5. Поставка и эксплуатация | Запуск с нуля по README, выкатка тега с проверкой после, откат, бэкапы, типовые сбои | [Попробовать](#попробовать), [docs/operations.md](docs/operations.md) | `git checkout defense-v1` и шаги из «Попробовать» |
 | 6. Доступ и данные | Какие данные, где лежат, кто читает, что уходит в ИИ; чужой приватный рынок — 404, без подписи — 401 | [docs/data.md](docs/data.md), [evidence/access-boundary.txt](docs/evidence/access-boundary.txt) | Тесты и `curl` из [docs/data.md](docs/data.md#проверить-границу-доступа-самому) |
 
@@ -137,7 +139,7 @@ flowchart TB
 
 **В Telegram.** Откройте [@PredictsMarketBot](https://t.me/PredictsMarketBot), нажмите «Старт», затем «Открыть приложение».
 
-**Локально, без Telegram, в обычном браузере.** Нужны Python 3.12, Docker, Node.js 18+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
+**Локально, без Telegram, в обычном браузере.** Нужны Python 3.12, Docker, Node.js 20.19+ или 22.12+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
 
 Linux и macOS:
 
@@ -196,6 +198,10 @@ npm run dev
 
 ## Проверки
 
+[Матрица прав, локальное покрытие и отчёты GitLab](docs/security.md)
+содержат команды для текущей ветки и сценарии проверки отзыва доступа.
+Версия для этих проверок определяется SHA пайплайна.
+
 ```bash
 .venv/bin/python manage.py check
 .venv/bin/python manage.py makemigrations --check --dry-run --settings=config.test_settings
@@ -205,9 +211,13 @@ cd miniapp
 npm ci
 npm test -- --run
 npm run build
+npx playwright install chromium   # один раз: браузер для следующей проверки
+npm run test:ui                   # плотность экранов: элементы, мелкие кнопки, текст против пределов
 ```
 
-Тесты не ходят в сеть: Telegram и модель подменены, токены из `.env` в тестах обнуляются. Те же проверки запускает [CI](.gitlab-ci.yml) на каждый пуш в `main`.
+Проверка плотности открывает 14 экранов Mini App на экране телефона и сравнивает число элементов, главных кнопок, мелких целей и слов с пределами в `miniapp/e2e/ui-budget.json` ([как устроена](docs/development.md#плотность-интерфейса)).
+
+Тесты не ходят в сеть: Telegram и модель подменены, токены из `.env` в тестах обнуляются. [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) запускает тесты, сборку и проверки безопасности. В Summary показано покрытие, в Artifacts доступны отчёты тестов и диагностика Playwright. Исторический срез ниже относится к локальному прогону.
 
 Результат на `defense-v1` (18.12.2026, Linux, Python 3.12, Node 24, PostgreSQL 17 в Docker):
 
@@ -257,7 +267,8 @@ market/              ядро: модели, services.py (деньги), lmsr.py
 market/api/          JSON API для Mini App
 market/management/   команды: бот, воркеры, демо-данные, рассылка
 market/tests/        тесты бэкенда
-miniapp/             Mini App: React + Vite + TypeScript, тесты vitest рядом с кодом
+miniapp/             Mini App: React + Vite + TypeScript, тесты vitest рядом с кодом;
+                     e2e/ — проверка плотности экранов на Playwright
 config/              настройки Django; экономика — в config/settings.py
 deploy/              выкатка на сервер, systemd-юниты, Caddy, бэкапы
 docs/                спека, макеты, API, эксплуатация

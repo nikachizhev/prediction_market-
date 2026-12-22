@@ -2,6 +2,7 @@
 from datetime import timedelta
 from decimal import Decimal
 from unittest import mock
+from uuid import uuid4
 
 import pytest
 from django.test import override_settings
@@ -145,7 +146,7 @@ def test_chat_market_balance_message_names_chat_price(db):
 def test_request_key_replay_must_match_chat(db):
     group, creator = chat(), make("Автор")
     join(group, creator)
-    key = "6c1f1d0e-8a4e-4c1e-9d7a-2b9f8f0a1c11"
+    key = str(uuid4())
     first = new_market(creator, group=group, request_key=key)
     assert new_market(creator, group=group, request_key=key).pk == first.pk
     with pytest.raises(MarketError, match="идентификатор"):

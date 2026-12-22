@@ -3,6 +3,7 @@
 # To update: change a version, run the tests (README, "Проверки"), commit this file.
 
 # Direct dependencies
+defusedxml==0.7.1
 Django==5.2.20
 requests==2.34.2
 python-dotenv==1.2.4

@@ -37,6 +37,20 @@ def api(method, *, http_timeout=40, **data):
         raise TelegramError("Не удалось связаться с Telegram.") from None
 
 
+# urllib3 keeps the connect timeout on the socket while it sends the body, and Python's sendall treats a timeout as
+# the total time for all the data: with 3 seconds a 3.4 MB video note never finished (20.12.2026). Small uploads keep
+# the short connect timeout (an unreachable Telegram fails fast); big ones get about a second per UPLOAD_SEND_RATE.
+UPLOAD_CONNECT_TIMEOUT = 3
+UPLOAD_SEND_RATE = 256 * 1024
+UPLOAD_SEND_MAX = 60
+
+
+def upload_timeout(files) -> tuple[float, int]:
+    size = sum(len(part[1]) for part in files.values()
+               if isinstance(part, tuple) and len(part) > 1 and isinstance(part[1], (bytes, bytearray)))
+    return min(UPLOAD_SEND_MAX, max(UPLOAD_CONNECT_TIMEOUT, size / UPLOAD_SEND_RATE)), 60
+
+
 def upload(method, files, **data):
     """Multipart call for sending a new file; `files` maps a field to (filename, bytes, content type).
 
@@ -49,7 +63,7 @@ def upload(method, files, **data):
     try:
         response = session().post(
             f"https://api.telegram.org/bot{settings.TELEGRAM_BOT_TOKEN}/{method}",
-            data=form, files=files, timeout=(3, 60),
+            data=form, files=files, timeout=upload_timeout(files),
         )
         result = response.json()
         if not response.ok or not result.get("ok"):
