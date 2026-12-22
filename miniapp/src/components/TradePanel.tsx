@@ -59,18 +59,20 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
   const pickSide = (next: Side) => {
     if (next === side) return;
     tg.HapticFeedback.impact('light');
+    setQuoteError(null);
     setSide(next);
   };
 
   const pickAmount = (value: number) => {
     const next = clampStake(value, max);
-    if (next !== amount) tg.HapticFeedback.selection();
+    if (next === amount) return;
+    setQuoteError(null);
+    tg.HapticFeedback.selection();
     setAmount(next);
   };
 
   const pct = splitPercents(market.prob);
   const current = quote && quote.side === side && Number(quote.amount) === amount ? quote : null;
-  const shown = quote && quote.side === side ? quote : null;
   const feeRate = me ? me.limits.fee_rate : 0.02;
   const feeLabel = `Комиссия ${formatMoney(feeRate * 100, 1)}%`;
 
@@ -136,11 +138,11 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
           <>
             <div className="quote-row">
               <span className="sub">Выплата, если угадаешь</span>
-              {shown ? (
+              {current ? (
                 <span className="quote-strong">
-                  <AnimatedNumber value={Math.floor(Number(shown.payout_if_win))} format={(n) => formatMoney(Math.round(n), 0)} />{' '}
+                  <AnimatedNumber value={Math.floor(Number(current.payout_if_win))} format={(n) => formatMoney(Math.round(n), 0)} />{' '}
                   <span className="quote-profit">
-                    (+{formatMoney(Math.max(0, Math.floor(Number(shown.payout_if_win)) - Number(shown.amount)), 0)})
+                    (+{formatMoney(Math.max(0, Math.floor(Number(current.payout_if_win)) - Number(current.amount)), 0)})
                   </span>
                 </span>
               ) : (
@@ -149,9 +151,9 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
             </div>
             <div className="quote-row">
               <span className="sub">Вероятность ДА после сделки</span>
-              {shown ? (
+              {current ? (
                 <span className="quote-value">
-                  {formatPercent(market.prob)} → {formatPercent(shown.prob_after)}
+                  {formatPercent(market.prob)} → {formatPercent(current.prob_after)}
                 </span>
               ) : (
                 <Skeleton width={72} height={18} />
@@ -159,7 +161,7 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
             </div>
             <div className="quote-row">
               <span className="sub">{feeLabel}</span>
-              {shown ? <span className="quote-value">{formatMoney(shown.fee)}</span> : <Skeleton width={40} height={18} />}
+              {current ? <span className="quote-value">{formatMoney(current.fee)}</span> : <Skeleton width={40} height={18} />}
             </div>
           </>
         )}
@@ -167,6 +169,7 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
 
       <FriendStatsChoice exclude={exclude} change={setExclude} chat={!!market.chat} />
       <MainAction
+        inline
         text={`Прогноз ${sideLabel(side)} на ${amount}`}
         color={SIDE_FILL[side]}
         disabled={amount < 1}
