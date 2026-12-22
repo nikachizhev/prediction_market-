@@ -17,7 +17,12 @@ type Purchase = {
   side: 'yes' | 'no'; amount: string; at: string; shared: boolean; counted: boolean;
 };
 type Stream = { activity: Purchase[] };
-type Network = { people: (User & { state: State; photo_url: string | null })[] };
+type Network = {
+  people: (User & { state: State; photo_url: string | null })[];
+  friend_count?: number;
+  has_new_requests?: boolean;
+  unread_requests?: number[];
+};
 type ActiveMarket = { id: number; title: string; closes_at: string | null };
 type ActiveBet = ActiveMarket & { market: number; side: 'yes' | 'no'; option: string | null };
 type Profile = {
@@ -76,11 +81,21 @@ function Activity({ rows }: { rows: Purchase[] }) {
 export function Friends({ full = false }: { full?: boolean }) {
   const { me } = useSession();
   const [version, setVersion] = useState(0);
-  const { data, status, busy } = useSocial<Network>('/social', String(version));
+  const { data, status, busy } = useSocial<Network>(full ? '/social' : '/social?preview=1', String(version));
   const [id, setId] = useState('');
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    const ids = data?.unread_requests;
+    if (!full || !ids?.length) return;
+    let live = true;
+    request('POST', '/social/requests/seen', { ids }).catch(() => {
+      if (live) setError('Не удалось отметить заявки как просмотренные.');
+    });
+    return () => { live = false; };
+  }, [full, data]);
 
   async function respond(person: number, action: 'accept' | 'decline') {
     setSaving(true);
@@ -99,8 +114,8 @@ export function Friends({ full = false }: { full?: boolean }) {
   const needle = full ? query.trim().toLocaleLowerCase('ru') : '';
   const people = (data?.people ?? []).filter(p => p.name.toLocaleLowerCase('ru').includes(needle));
   const groups = [
-    { title: 'Заявки', limit: 4, rows: [...people.filter(p => p.state === 'received'), ...people.filter(p => p.state === 'sent')] },
-    { title: 'Друзья', limit: 3, rows: people.filter(p => p.state === 'friends') },
+    { title: 'Заявки', rows: full ? [...people.filter(p => p.state === 'received'), ...people.filter(p => p.state === 'sent')] : [] },
+    { title: 'Друзья', rows: people.filter(p => p.state === 'friends') },
   ];
   const url = me.referral_link.replace(/startapp=.*/, 'startapp=friend_' + me.id);
   return <div className="screen social">
@@ -118,12 +133,17 @@ export function Friends({ full = false }: { full?: boolean }) {
     </section>}
     {status}
     {error && <p role="alert">{error}</p>}
-    {data && !people.length && <p className="sub">{needle ? 'Никого не нашли' : 'Пока нет друзей и заявок'}</p>}
-    {groups.map(({ title, limit, rows }) => rows.length > 0 && (
+    {!full && <Link className="card request-link" to="/friends/all">
+      Заявки
+      {data?.has_new_requests && <span className="request-dot" role="img" aria-label="Новые заявки" />}
+      <span aria-hidden="true">→</span>
+    </Link>}
+    {data && !people.length && <p className="sub">{needle ? 'Никого не нашли' : full ? 'Пока нет друзей и заявок' : 'Пока нет друзей'}</p>}
+    {groups.map(({ title, rows }) => rows.length > 0 && (
       <section className="card social" key={title}>
         {full ? <strong>{title} · {rows.length}</strong> :
-          <Link className="social-link" to="/friends/all">{title} · {rows.length}<span>Все →</span></Link>}
-        {(full ? rows : rows.slice(0, limit)).map(p => (
+          <Link className="social-link" to="/friends/all">{title} · {data?.friend_count ?? rows.length}<span>Все →</span></Link>}
+        {(full ? rows : rows.slice(0, 3)).map(p => (
           <div className="social-row" key={p.id}>
             <Link className="contact-link" to={`/trader/${p.id}`}>
               <Avatar name={p.name} photo={p.photo_url} size={40} />

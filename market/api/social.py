@@ -65,20 +65,30 @@ def friend_markets(me):
 def social(request):
     me = request.trader
     pairs = Friendship.objects.filter(Q(first=me) | Q(second=me))
-    states, views = {}, {}
+    states, views, unseen = {}, {}, {}
     for pair in pairs:
         first = pair.first_id == me.pk
         other = pair.second_id if first else pair.first_id
         states[other] = "friends" if pair.accepted else "sent" if pair.requested_by_id == me.pk else "received"
+        if states[other] == "received" and not pair.request_seen:
+            unseen[other] = pair.pk
         views[other] = pair.views_by_first if first else pair.views_by_second
     contacts = sorted(people().filter(pk__in=states),
                       key=lambda t: (-views[t.pk], t.display_name.casefold(), t.pk))
+    unread = [unseen[t.pk] for t in contacts if t.pk in unseen]
+    def contact(t):
+        return {**card(t), "photo_url": t.photo_url or None, "state": states[t.pk]}
+
+    if request.GET.get("preview") == "1":
+        friends = [t for t in contacts if states[t.pk] == "friends"]
+        return {"people": [contact(t) for t in friends[:3]], "friend_count": len(friends),
+                "has_new_requests": bool(unread)}
     # No names, sides, timestamps or purchase counts in the friends feed.
     from django.db.models.functions import Coalesce
     ids = eligible(me).annotate(root=Coalesce("question__parent_id", "question_id")).values(
         "root").annotate(last=Max("created_at")).order_by("-last").values_list("root", flat=True)[:50]
     markets = public().in_bulk(list(ids))
-    return {"people": [{**card(t), "photo_url": t.photo_url or None, "state": states[t.pk]} for t in contacts],
+    return {"people": [contact(t) for t in contacts], "unread_requests": unread,
             "markets": [{"id": i, "title": markets[i].title} for i in ids if i in markets]}
 
 
@@ -86,6 +96,19 @@ def positive(value):
     if type(value) is not int or not 0 < value < 2**63:
         raise BadRequest("Неверный номер.")
     return value
+
+
+@endpoint("POST")
+def requests_seen(request):
+    ids = body(request).get("ids")
+    if not isinstance(ids, list):
+        raise BadRequest("Нужен список заявок.")
+    me = request.trader
+    # Match the displayed requests only. A replacement from the same person stays unread.
+    changed = Friendship.objects.filter(
+        Q(first=me) | Q(second=me), pk__in=[positive(i) for i in ids], accepted=False, request_seen=False,
+    ).exclude(requested_by=me).update(request_seen=True)
+    return {"updated": changed}
 
 
 def active_public(now):

@@ -7,19 +7,32 @@ test('Краткий список, поиск и отклонение входя
   let people = Array.from({ length: 12 }, (_, i) => ({
     id: 100 + i, name: 'Игрок ' + i, state: i < 6 ? 'friends' : i < 11 ? 'received' : 'sent',
   }));
-  await page.route('**/api/social', route => route.fulfill({ json: { people, markets: [] } }));
+  let unread = true;
+  await page.route('**/api/social?preview=1', route => route.fulfill({
+    json: { people: people.slice(0, 3), friend_count: 6, has_new_requests: unread },
+  }));
+  await page.route('**/api/social', route => route.fulfill({
+    json: { people, markets: [], unread_requests: unread ? [42] : [] },
+  }));
+  await page.route('**/api/social/requests/seen', route => {
+    expect(route.request().postDataJSON()).toEqual({ ids: [42] });
+    unread = false;
+    return route.fulfill({ json: { updated: 1 } });
+  });
   await page.route('**/api/social/people/110', route => {
     expect(route.request().postDataJSON()).toEqual({ action: 'decline' });
     people = people.filter(p => p.id !== 110);
     return route.fulfill({ json: { state: 'none', created: [], subscribed: false } });
   });
   await page.goto('/app/friends');
-  await expect(page.locator('.social-row')).toHaveCount(7);
-  await expect(page.locator('.contact-link .avatar')).toHaveCount(7);
+  await expect(page.locator('.social-row')).toHaveCount(3);
+  await expect(page.locator('.contact-link .avatar')).toHaveCount(3);
   await expect(page.locator('a[href$="/trader/102"]')).toBeVisible();
   await expect(page.locator('a[href$="/trader/103"]')).toHaveCount(0);
-  await expect(page.getByText('Отклонить')).toHaveCount(4);
-  await page.getByText('Все →').first().click();
+  await expect(page.getByText('Отклонить')).toHaveCount(0);
+  await expect(page.getByText('Игрок 6')).toHaveCount(0);
+  await expect(page.getByLabel('Новые заявки')).toBeVisible();
+  await page.locator('.request-link').click();
   await expect(page.locator('.social-row')).toHaveCount(12);
   await page.getByRole('searchbox').fill('иГрОк 10');
   await expect(page.locator('.social-row')).toHaveCount(1);
@@ -27,6 +40,10 @@ test('Краткий список, поиск и отклонение входя
   await expect(page.getByText('Никого не нашли')).toBeVisible();
   await page.getByRole('searchbox').clear();
   await expect(page.locator('.social-row')).toHaveCount(11);
+  await page.goBack();
+  await expect(page.locator('.social-row')).toHaveCount(3);
+  await expect(page.getByLabel('Новые заявки')).toHaveCount(0);
+  expect(unread).toBe(false);
 });
 
 test('Колокольчик без доступа к ставкам и статистике', async ({ page }) => {

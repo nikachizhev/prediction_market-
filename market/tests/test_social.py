@@ -341,3 +341,24 @@ def test_friend_order_uses_only_my_profile_opens(anya, boris):
     anya.post(f"social/people/{b.pk}", {"action": "subscribe"})
     pair = Friendship.objects.get(first=a, second=b)
     assert (pair.views_by_first, pair.views_by_second) == (2, 1)
+
+
+def test_request_indicator_only_clears_displayed_incoming_requests(anya, boris):
+    target = f"social/people/{trader(1002).pk}"
+    anya.post(target, {"action": "request"})
+    def preview(client):
+        return client.get("social", preview=1)[1]
+    assert preview(boris) == {"people": [], "friend_count": 0, "has_new_requests": True}
+    assert not preview(anya)["has_new_requests"]
+    ids = boris.get("social")[1]["unread_requests"]
+    assert ids == [Friendship.objects.get().pk]
+    seen = "social/requests/seen"
+    assert anya.post(seen, {"ids": ids})[1]["updated"] == 0
+    assert preview(boris)["has_new_requests"]
+    assert boris.post(seen, {"ids": ids})[1]["updated"] == 1
+    assert not preview(boris)["has_new_requests"]
+    assert boris.get("social")[1]["people"][0]["state"] == "received"
+    anya.post(target, {"action": "remove"})
+    anya.post(target, {"action": "request"})
+    assert boris.post(seen, {"ids": ids})[1]["updated"] == 0
+    assert preview(boris)["has_new_requests"]
