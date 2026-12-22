@@ -216,7 +216,7 @@ def api_view(view=None, *, create: bool = False):
     def website(request, *args, **kwargs):
         from .identity import get_trader
 
-        if not settings.LEGACY_SITE_ENABLED or not request.user.is_authenticated:
+        if not request.user.is_authenticated:
             return JsonResponse({"error": "Войдите в аккаунт на сайте."}, status=401)
         trader = get_trader(request)
         request.trader = trader

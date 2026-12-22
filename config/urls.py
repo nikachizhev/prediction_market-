@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.auth.views import LoginView
 from django.conf import settings
 from django.shortcuts import redirect
 from django.urls import include, path, re_path
@@ -26,18 +27,20 @@ def build_urlpatterns(legacy: bool) -> list:
         path("admin/", admin.site.urls),
         path("api/", include("market.api.urls")),
         re_path(r"^app/(?P<path>.*)$", miniapp, name="miniapp"),
+        path("web/login/", LoginView.as_view(
+            template_name="market/web_login.html", next_page="/web/",
+        ), name="web_login"),
+        re_path(r"^web/(?P<path>.*)$", website, name="website"),
         # Only public sharing thumbnails are served without authentication.
         re_path(r"^media/(?P<path>share/market-[0-9]+-[0-9]{10}\.jpg)$",
                 share_thumbnail),
     ]
     if legacy:
         return patterns + [
-            re_path(r"^web/(?P<path>.*)$", website, name="website"),
             path("abmock/", include("abmock.urls")),
             path("sources/", include("sources.urls")),
             path("", include("market.urls")),
         ]
-    # Sign-in is Telegram-only (spec E1): no e-mail registration, password login or old trading pages.
     return patterns + [path("", home, name="home")]
 
 

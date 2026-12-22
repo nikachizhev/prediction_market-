@@ -4,16 +4,30 @@ from django.test import Client
 
 
 @pytest.mark.django_db
-def test_website_session_requires_login_and_csrf():
+@pytest.mark.parametrize("legacy", [False, True])
+def test_website_session_requires_login_and_csrf(settings, tmp_path, legacy):
+    settings.LEGACY_SITE_ENABLED = legacy
+    if not legacy:
+        settings.ROOT_URLCONF = "market.tests.urls_legacy_off"
+    settings.MINIAPP_DIST = tmp_path
+    (tmp_path / "index.html").write_text("<div id=root></div>")
     client = Client(enforce_csrf_checks=True)
     headers = {"X-Market-Client": "web"}
-    assert client.get("/web/market/123")["Location"].startswith("/login/?next=")
+    target = "/web/market/123"
+    login = client.get(target)["Location"]
+    assert login == "/web/login/?next=" + target
+    assert client.get(login).status_code == 200
     assert client.get("/api/me", headers=headers).status_code == 401
 
-    user = get_user_model().objects.create_user(username="browser")
-    client.force_login(user)
+    credentials = {"username": "browser", "password": "test-browser-login"}
+    get_user_model().objects.create_user(**credentials)
+    response = client.post(login, {
+        **credentials, "csrfmiddlewaretoken": client.cookies["csrftoken"].value, "next": target,
+    })
+    assert response["Location"] == target
+    assert client.get(target).status_code == 200
     assert client.post("/api/session", headers=headers).status_code == 403
-    client.get("/web/")
+    assert client.get("/web/").status_code == 200
     token = client.cookies["csrftoken"].value
     response = client.post("/api/session", headers={**headers, "X-CSRFToken": token})
     assert response.status_code == 200

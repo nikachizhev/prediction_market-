@@ -14,7 +14,7 @@ def miniapp(request, path=""):
     return _serve_app(request, path)
 
 
-@login_required
+@login_required(login_url="web_login")
 @ensure_csrf_cookie
 def website(request, path=""):
     return _serve_app(request, path)
