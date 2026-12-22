@@ -13,7 +13,7 @@ jobs:
   backend:
     name: Backend · PostgreSQL
     runs-on: ubuntu-latest
-    services:
+    services: &database
       postgres:
         image: postgres:17
         env:
@@ -27,7 +27,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
-    env:
+    env: &database-env
       DJANGO_DEBUG: "1"
       POSTGRES_DB: prediction_market
       POSTGRES_USER: prediction_market
@@ -95,6 +95,40 @@ jobs:
             reports/miniapp/
             reports/miniapp-junit.xml
       - run: npm run build
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: miniapp-dist
+          path: miniapp/dist/
+          if-no-files-found: error
+          retention-days: 1
+
+  lifecycle:
+    name: Market lifecycle · Django and Chromium
+    needs: miniapp
+    runs-on: ubuntu-latest
+    services: *database
+    env: *database-env
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/download-artifact@v7
+        with:
+          name: miniapp-dist
+          path: miniapp/dist
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-mcp.txt playwright==1.66.1
+      - run: python -m playwright install --with-deps chromium --only-shell
+      - name: Check winning and losing predictions
+        run: python -m pytest --ds=config.postgres_test_settings -v scripts/browser_lifecycle.py --junitxml=reports/lifecycle.xml
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: market-lifecycle
+          path: reports/
 
   browser:
     needs: miniapp
