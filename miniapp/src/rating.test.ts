@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RatingResponse } from './api';
 import { inviteShareUrl } from './invite';
-import { formatRatingValue, hasOthers, initials, medalOf } from './rating';
+import { filtersFromParams, formatRatingValue, hasOthers, initials, medalOf } from './rating';
 
 describe('formatRatingValue', () => {
   it('shows profit with a sign, whole coins', () => {
@@ -54,4 +54,11 @@ describe('inviteShareUrl', () => {
         encodeURIComponent('Привет & пока'),
     );
   });
+});
+
+it('accepts and formats the Intuition metric as points', () => {
+  expect(filtersFromParams(new URLSearchParams('by=intuition'), {
+    scope: 'all', by: 'profit', period: 'all',
+  }).by).toBe('intuition');
+  expect(formatRatingValue('1166.7', 'intuition')).toBe('1167');
 });
