@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Вход · Чутьё</title>
+  <style>
+    * { box-sizing: border-box }
+    body { margin: 0; min-height: 100svh; display: grid; place-items: center; background: #10101b; color: #faf8ff; font: 16px system-ui, sans-serif }
+    main { width: min(390px, 92vw); padding: 32px; background: #1d1b30; border: 1px solid #393552; border-radius: 22px }
+    h1 { margin: 0 0 24px }
+    form { display: grid; gap: 12px }
+    input, button { width: 100%; font: inherit; padding: 13px; border-radius: 12px; border: 1px solid #575173; background: #12111f; color: inherit }
+    button { margin-top: 12px; background: #c7afff; color: #1b102e; font-weight: 700; cursor: pointer }
+    [role=alert] { color: #ffb4b4 }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Вход в Чутьё</h1>
+    <form method="post">
+      {% csrf_token %}
+      {% if form.errors %}<div role="alert">{{ form.errors }}</div>{% endif %}
+      <label for="{{ form.username.id_for_label }}">Логин</label>
+      {{ form.username }}
+      <label for="{{ form.password.id_for_label }}">Пароль</label>
+      {{ form.password }}
+      <input type="hidden" name="next" value="{{ next }}">
+      <button type="submit">Войти</button>
+    </form>
+  </main>
+</body>
+</html>

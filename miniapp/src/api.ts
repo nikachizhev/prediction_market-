@@ -673,7 +673,11 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   // The header lets API calls pass ngrok's free-tier browser warning during development; others ignore it.
   const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
   const initData = tg.initData;
-  if (initData) headers.Authorization = `tma ${initData}`;
+  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/web/')) {
+    headers['X-Market-Client'] = 'web';
+    const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
+    if (csrf) headers['X-CSRFToken'] = csrf;
+  } else if (initData) headers.Authorization = `tma ${initData}`;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
   let response: Response;

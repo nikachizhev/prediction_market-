@@ -15,6 +15,7 @@ from urllib.parse import parse_qsl
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_protect
 
 from .models import Trader
 
@@ -211,8 +212,22 @@ def api_view(view=None, *, create: bool = False):
     if view is None:
         return lambda v: api_view(v, create=create)
 
+    @csrf_protect
+    def website(request, *args, **kwargs):
+        from .identity import get_trader
+
+        if not request.user.is_authenticated:
+            return JsonResponse({"error": "Войдите в аккаунт на сайте."}, status=401)
+        trader = get_trader(request)
+        request.trader = trader
+        request.telegram = TelegramSession(user={}, start_param="", auth_date=0)
+        request.trader_created = False
+        return view(request, *args, **kwargs)
+
     @wraps(view)
     def wrapper(request, *args, **kwargs):
+        if request.headers.get("X-Market-Client") == "web":
+            return website(request, *args, **kwargs)
         try:
             trader, session, created = authenticate(request, create=create)
         except InvalidInitData as exc:

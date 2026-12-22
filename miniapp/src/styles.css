@@ -108,6 +108,91 @@ h1 {
   scrollbar-width: none;
 }
 
+.web-header {
+  flex: 0 0 auto;
+  background: var(--tab);
+  border-bottom: 1px solid var(--line);
+}
+
+.web-header-inner {
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 12px var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.web-header a {
+  text-decoration: none;
+}
+
+.web-brand {
+  color: inherit;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.web-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.web-nav a {
+  color: var(--sub);
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.web-nav a:hover,
+.web-nav a.active {
+  background: var(--line);
+  color: inherit;
+}
+
+.web-create {
+  margin-left: auto;
+  border: 1px solid currentColor;
+  color: inherit;
+  font-weight: 600;
+  padding: 8px 12px;
+  border-radius: 8px;
+}
+
+.web-create:hover {
+  background: var(--line);
+}
+
+@media (max-width: 650px) {
+  .web-nav {
+    order: 1;
+    width: 100%;
+  }
+}
+
+@media (min-width: 800px) {
+  .website .app-main > .screen {
+    width: min(100%, 900px);
+    margin-inline: auto;
+  }
+
+  .website .app-main > .feed {
+    width: min(100%, 1200px);
+  }
+
+  .website .feed > .screen-body {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .website .feed .recommendation-note,
+  .website .feed .feed-message {
+    grid-column: 1 / -1;
+  }
+}
+
 .screen-header {
   display: flex;
   align-items: center;
