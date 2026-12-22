@@ -61,6 +61,17 @@ class FeedDismissal(models.Model):
         constraints = [models.UniqueConstraint(fields=["trader", "question"], name="unique_feed_dismissal")]
 
 
+class AuthorSubscription(models.Model):
+    subscriber = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="author_subscriptions")
+    author = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="author_followers")
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["subscriber", "author"], name="unique_author_subscription"),
+            models.CheckConstraint(condition=~Q(subscriber=models.F("author")), name="author_not_self"),
+        ]
+
+
 class Friendship(models.Model):
     first = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_first")
     second = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_second")
@@ -257,7 +268,11 @@ class Question(models.Model):
             if root_id and content_write:
                 list(type(self).objects.select_for_update().filter(pk=root_id).values_list("pk", flat=True))
             prepare_save(self, kwargs)
-            return super().save(*args, **kwargs)
+            creating = self._state.adding
+            super().save(*args, **kwargs)
+            if creating and self.creator_id and self.accepting_entries:
+                from .bot_notifications import author_market
+                author_market(self)
 
     tracks_deadline = models.BooleanField("ДА означает выполнение в срок", default=False, help_text="Включает вопрос в панель рисков. Используйте, только если ДА означает выполнение задачи к дедлайну.")
     resolved_at = models.DateTimeField(null=True, blank=True)

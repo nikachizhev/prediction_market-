@@ -34,3 +34,16 @@
 }
 .profile-pick.is-yes { color: var(--yes); }
 .profile-pick.is-no { color: var(--no); }
+
+.social .author-bell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  white-space: normal;
+  height: auto;
+  min-height: 44px;
+  padding: 10px;
+}
+.author-bell svg { flex: none; }
+.social-row > a { display: flex; align-items: center; min-height: 44px; }

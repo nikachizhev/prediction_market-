@@ -4,11 +4,11 @@ from django.db.models import Max, Q
 from django.http import JsonResponse
 from django.utils import timezone
 
-from .. import bot_notifications, chats, rating
+from .. import bot_notifications, chats
 from ..statistics import calibration
 from ..access import visible_questions
 from ..friends import accepted_ids
-from ..models import BotMessage, Friendship, MarketInvitation, Question, Trade, Trader
+from ..models import AuthorSubscription, BotMessage, Friendship, MarketInvitation, Question, Trade, Trader
 from ..notifications import notify
 from . import serializers as s
 from .views import BadRequest, body, endpoint
@@ -137,9 +137,17 @@ def person(request, pk):
     a, b = sorted((me.pk, pk))
     pairs = Friendship.objects.select_for_update().filter(first_id=a, second_id=b)
     pair = pairs.first()
+    subscriptions = AuthorSubscription.objects.filter(subscriber=me, author=other)
     if request.method == "POST":
         action = body(request).get("action")
-        if action == "request":
+        if action == "subscribe":
+            subscriptions.get_or_create(subscriber=me, author=other)
+        elif action == "unsubscribe":
+            subscriptions.delete()
+        elif action == "decline" and pair and not pair.accepted and pair.requested_by_id == pk:
+            pair.delete()
+            pair = None
+        elif action == "request":
             pair, created = pairs.get_or_create(first_id=a, second_id=b, defaults={"requested_by": me})
             if created:
                 notify(other, f"{me.display_name} хочет добавить тебя в друзья. Открой «Друзья» в профиле.",
@@ -153,11 +161,14 @@ def person(request, pk):
             pair = None
         else:
             raise BadRequest("Обнови список друзей.")
-    correct, count = rating.accuracy(other)
+    stats = {}
+    if pair and pair.accepted:
+        buckets = calibration(other, public_only=True)
+        stats = {"calibration": buckets, "correct": sum(b["hits"] for b in buckets),
+                 "count": sum(b["count"] for b in buckets)}
     return {"state": "none" if not pair else "friends" if pair.accepted else
             "sent" if pair.requested_by_id == me.pk else "received",
-            "correct": correct, "count": count,
-            "calibration": calibration(other, public_only=True),
+            "subscribed": subscriptions.exists(), **stats,
             "created": [{"id": q.pk, "title": q.title, "closes_at": s.iso(q.deadline)}
                         for q in active_public(timezone.now()).filter(parent=None, creator=other)
                         .only("title", "deadline").order_by("-pk")]}

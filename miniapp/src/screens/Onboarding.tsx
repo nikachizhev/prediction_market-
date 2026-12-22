@@ -61,6 +61,7 @@ export function Onboarding() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [side, setSide] = useState<Side | null>(null);
   const [amount, setAmount] = useState(FIRST_STAKE);
+  const [hidden, setHidden] = useState(false);
   const [exclude, setExclude] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [buying, setBuying] = useState(false);
@@ -155,7 +156,7 @@ export function Onboarding() {
     setBuying(true);
     const key = requestKey.current;
     const outcome = await runOptimisticBuy({
-      send: () => api.buy(market.id, side, toMoney(stake), key, !market.chat && !exclude),
+      send: () => api.buy(market.id, side, toMoney(stake), key, !market.chat && !exclude, !market.chat && !hidden),
       cost: optimisticCost(stake, side, quote),
       probAfter: null,
       adjustBalance,
@@ -317,7 +318,6 @@ export function Onboarding() {
             )}
             {market && side && (
               <section className="card first-stake" aria-label="Сумма прогноза">
-                {!market.chat && <FriendStatsChoice exclude={exclude} change={setExclude} />}
                 <span className="first-stake-label">Сколько монет поставить?</span>
                 <div className="quick-stakes is-three">
                   {QUICK_STAKES.map((v) => (
@@ -340,6 +340,7 @@ export function Onboarding() {
                     `Если угадаешь, получишь ${formatMoney(payout, 0)} ${plural(payout, 'монету', 'монеты', 'монет')}. Если нет — ставка сгорит.`
                   )}
                 </span>
+                {!market.chat && <FriendStatsChoice exclude={exclude} change={setExclude} hidden={hidden} hide={setHidden} />}
               </section>
             )}
           </main>

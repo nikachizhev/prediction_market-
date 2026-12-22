@@ -872,8 +872,8 @@ export const api = {
   quote: (id: number, side: Side, amount: Money) => request<Quote>('POST', `/markets/${id}/quote`, { side, amount }),
 
   /** request_key makes the purchase idempotent; pass the same key when retrying. */
-  buy: (id: number, side: Side, amount: Money, request_key: string = newRequestKey(), friends_counted = true) =>
-    request<TradeResult>('POST', `/markets/${id}/buy`, { side, amount, request_key, friends_counted }),
+  buy: (id: number, side: Side, amount: Money, request_key: string = newRequestKey(), friends_counted = true, friends_shared = true) =>
+    request<TradeResult>('POST', `/markets/${id}/buy`, { side, amount, request_key, friends_counted, friends_shared }),
 
   sell: (id: number, side: Side, shares: string) => request<TradeResult>('POST', `/markets/${id}/sell`, { side, shares }),
 

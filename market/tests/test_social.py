@@ -76,7 +76,7 @@ def test_anonymous_stats_threshold_latest_and_opt_out(anya, boris):
     url = f"social/markets/{q.pk}"
     for side, counted in [("yes", True), ("no", True), ("yes", False)]:
         assert anya.post(f"markets/{q.pk}/buy", {"side": side, "amount": 10,
-                         "request_key": str(uuid4()), "friends_counted": counted})[0] == 200
+                         "request_key": str(uuid4()), "friends_counted": counted, "friends_shared": False})[0] == 200
     assert boris.get("social")[1]["markets"] == [{"id": q.pk, "title": q.title}]
     assert "activity" not in boris.get(url)[1]
     assert "activity" not in boris.get(f"social/people/{trader(1001).pk}")[1]
@@ -166,6 +166,7 @@ def test_friend_feed_chat_requires_access(anya, boris):
 
 
 def test_profile_accuracy_and_active_authored_markets(anya, boris):
+    connect(anya, boris)
     from django.utils import timezone
     a = trader(1001)
     url = f"social/people/{a.pk}"
@@ -189,6 +190,7 @@ def test_profile_accuracy_and_active_authored_markets(anya, boris):
 
 
 def test_public_calibration_excludes_private_hidden_and_opted_out_buys(anya, boris):
+    connect(anya, boris)
     from django.utils import timezone
     a = trader(1001)
     private, hidden, excluded = team_market(), team_market(), team_market()
@@ -238,3 +240,75 @@ def test_profile_bet_disappears_at_deadline(anya, boris):
     q.deadline = timezone.now()
     q.save(update_fields=["deadline"])
     assert not boris.get(url)[1]["items"]
+
+
+@pytest.mark.parametrize("shared", [True, False])
+@pytest.mark.parametrize("counted", [True, False])
+def test_purchase_choices(anya, boris, shared, counted):
+    from uuid import uuid4
+    connect(anya, boris)
+    q = team_market()
+    path = f"markets/{q.pk}/buy"
+    data = {"request_key": str(uuid4()), "amount": 10, "side": "yes", "friends_counted": counted}
+    assert anya.post(path, {**data, "friends_shared": "false"})[0] == 400
+    if not shared:
+        data["friends_shared"] = False
+    assert anya.post(path, data)[0] == 200
+    assert anya.post(path, {**data, "friends_shared": not shared})[0] == 200
+    assert q.trades.get().friends_counted == counted
+    url = f"social/people/{trader(1001).pk}"
+    assert bool(boris.get(url + "/bets")[1]["items"]) == shared
+    assert bool(boris.get(f"social/markets/{q.pk}/votes")[1]["activity"]) == shared
+    services.resolve(q, "yes")
+    assert boris.get(url)[1]["count"] == int(counted)
+
+
+def test_decline_and_subscription_are_separate(anya, boris):
+    a, b = trader(1001), trader(1002)
+    url = f"social/people/{a.pk}"
+    target = f"social/people/{b.pk}"
+    assert boris.post(url, {"action": "subscribe"})[1]["subscribed"]
+    anya.post(target, {"action": "request"})
+    assert anya.post(target, {"action": "decline"})[0] == 400
+    assert boris.get(url)[1]["state"] == "received"
+    result = boris.post(url, {"action": "decline"})[1]
+    assert result["state"] == "none" and result["subscribed"]
+    assert not boris.get("social")[1]["people"]
+    connect(anya, boris)
+    assert boris.post(url, {"action": "decline"})[0] == 400
+    assert "calibration" in boris.get(url)[1]
+    result = boris.post(url, {"action": "remove"})[1]
+    assert result["subscribed"] and not {"count", "correct", "calibration"} & result.keys()
+    assert boris.get(url + "/bets")[0] == 404
+
+
+@pytest.mark.parametrize("moderated", [True, False])
+def test_author_alert_at_publication(anya, boris, settings, moderated):
+    from market import premoderation, bot_notifications
+    author = trader(1001)
+    url = f"social/people/{author.pk}"
+    for _ in range(2):
+        data = boris.post(url, {"action": "subscribe"})[1]
+        assert data["subscribed"] and data["state"] == "none"
+        assert not {"correct", "count", "calibration"} & data.keys()
+    settings.PREMODERATION_ENABLED = moderated
+    fields = dict(creator=author, title="Финал", resolution_criteria="Результат")
+    services.create_question(**fields, group_id=Group.objects.create(name="Чат", kind="chat").pk)
+    root = services.create_question(**fields)
+    services.create_question(**fields, parent=root, option_label="Другой")
+    notices = Notification.objects.filter(kind="author_market")
+    if moderated:
+        assert not notices.exists()
+        assert premoderation.apply_decision(root.pk, "approved", "manual", actor="test",
+                                            expected_hash=premoderation.digest(premoderation.snapshot(root)))
+        root.refresh_from_db()
+    bot_notifications.author_market(root)
+    assert notices.get().recipient == trader(1002)
+    assert boris.get("notifications", filter="markets")[1]["items"][0]["market"]["id"] == root.pk
+    msg = BotMessage.objects.get(kind="author_market")
+    assert bot_notifications._friend_message_allowed(msg)
+    assert not boris.post(url, {"action": "unsubscribe"})[1]["subscribed"]
+    assert not bot_notifications._friend_message_allowed(msg)
+    settings.PREMODERATION_ENABLED = False
+    services.create_question(**fields)
+    assert notices.count() == 1
