@@ -49,11 +49,11 @@
   },
   "rating": {
     "title": "Рейтинг",
-    "firstScreen": 17,
-    "total": 17,
+    "firstScreen": 18,
+    "total": 18,
     "primary": 0,
-    "small": 17,
-    "words": 90
+    "small": 18,
+    "words": 91
   },
   "profile": {
     "title": "Профиль",
