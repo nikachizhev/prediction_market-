@@ -10,3 +10,27 @@
 .social-actions button { height: auto; min-height: 44px; white-space: normal; padding: 8px; font-size: 14px; }
 .social-bar { height: 8px; border-radius: 4px; overflow: hidden; background: var(--no); }
 .social-bar div { height: 100%; background: var(--yes); }
+
+.person-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding: 3px;
+  background: var(--bg);
+  border-radius: 14px;
+}
+.person-tabs button {
+  min-height: 44px;
+  padding: 6px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--sub);
+  font: 600 14px/1.2 var(--font);
+}
+.person-tabs button[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 3px #0001;
+}
+.profile-pick.is-yes { color: var(--yes); }
+.profile-pick.is-no { color: var(--no); }

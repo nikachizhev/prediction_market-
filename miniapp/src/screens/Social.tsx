@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { request } from '../api';
+import { request, type CalibrationBucket } from '../api';
+import { Calibration } from '../components/Calibration';
+import { formatEnds } from '../format';
 import { shareLink } from '../market';
 import { useSession } from '../session';
 import { tg } from '../telegram';
@@ -14,9 +16,12 @@ type Purchase = {
 };
 type Stream = { activity: Purchase[] };
 type Network = { people: (User & { state: State })[] };
+type ActiveMarket = { id: number; title: string; closes_at: string | null };
+type ActiveBet = ActiveMarket & { market: number; side: 'yes' | 'no'; option: string | null };
 type Profile = {
-  state: State; profit: string; count: number; correct: number;
-  created: { id: number; title: string }[];
+  state: State;
+  calibration?: CalibrationBucket[];
+  created: ActiveMarket[];
 };
 type Market = { queued: number | null; people: (User & { invited: boolean })[]; mine: Purchase[] };
 
@@ -96,13 +101,48 @@ export function Friends() {
   </div>;
 }
 
+function ActiveBets({ id }: { id: number }) {
+  const { data, status } = useSocial<{ items: ActiveBet[] }>(`/social/people/${id}/bets`);
+  if (!data) return <>{status}</>;
+  if (!data.items.length) return <p className="sub">Нет активных ставок, открытых для друзей.</p>;
+  return <>{data.items.map(bet => (
+    <Link className="social-row" key={bet.id} to={`/market/${bet.market}`}>
+      <strong>{bet.title}</strong>
+      {bet.option && <span>{bet.option}</span>}
+      <span className="small sub">
+        <b className={`profile-pick is-${bet.side}`}>{bet.side === 'yes' ? 'ДА' : 'НЕТ'}</b>
+        {bet.closes_at && ' · ' + formatEnds(bet.closes_at)}
+      </span>
+    </Link>
+  ))}</>;
+}
+
+function ProfileMarkets({ id, data }: { id: number; data: Profile }) {
+  const [bets, setBets] = useState(false);
+  return <section className="card social">
+    <div className="person-tabs" role="group" aria-label="Активность пользователя">
+      <button type="button" aria-pressed={!bets} onClick={() => setBets(false)}>Активные рынки</button>
+      <button type="button" aria-pressed={bets} onClick={() => setBets(true)}>Активные ставки</button>
+    </div>
+    {!bets && !data.created.length && <p className="sub">У автора пока нет активных публичных рынков.</p>}
+    {!bets && data.created.map(m => (
+      <Link key={m.id} className="social-row" to={`/market/${m.id}`}>
+        <strong>{m.title}</strong>
+        <span className="small sub">{m.closes_at ? formatEnds(m.closes_at) : 'Приём открыт'}</span>
+      </Link>
+    ))}
+    {bets && (data.state === 'friends'
+      ? <ActiveBets id={id} />
+      : <p className="sub">Открытые ставки видны после подтверждения дружбы.</p>)}
+  </section>;
+}
+
 export function Person({ id }: { id: number }) {
   const { data, status, send, busy } = useSocial<Profile>(`/social/people/${id}`);
-  return <section className="card social">{status}
+  return <>
+    <section className="card social">{status}
     {data && <>
-      <strong>Игровой ID · {id}</strong>
-      <span>Прибыль по итогам рынков · {Number(data.profit)} монет</span>
-      {data.count > 0 && <span>Верных прогнозов · {data.correct} из {data.count}</span>}
+      <span className="small sub">Игровой ID · {id}</span>
       {data.state === 'friends' && <strong>Вы друзья</strong>}
       {data.state === 'sent' && <span>Заявка отправлена</span>}
       {(data.state === 'none' || data.state === 'received') &&
@@ -114,10 +154,16 @@ export function Person({ id }: { id: number }) {
         if (data.state !== 'friends' || window.confirm('Удалить из друзей?')) send({ action: 'remove' });
       }}>{data.state === 'friends' ? 'Удалить из друзей' : data.state === 'sent' ? 'Отозвать заявку' : 'Отклонить'}</button>}
 
-      {data.created.length > 0 && <strong>Рынки автора</strong>}
-      {data.created.map(m => <Link key={m.id} to={`/market/${m.id}`}>{m.title} ↗</Link>)}
     </>}
-  </section>;
+    </section>
+    {data?.calibration && (data.calibration.length
+      ? <Calibration key={id} buckets={data.calibration} publicProfile />
+      : <section className="card social">
+          <h2 className="profile-section-title">Точность прогнозов</h2>
+          <p className="small sub">Пока нет публичных прогнозов с итогом, доступных для статистики.</p>
+        </section>)}
+    {data && <ProfileMarkets id={id} data={data} />}
+  </>;
 }
 
 function Votes({ id }: { id: number }) {
