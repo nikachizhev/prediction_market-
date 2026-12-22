@@ -40,7 +40,8 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-      - run: python -m pip install -r requirements.txt
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-mcp.txt
       - run: python manage.py makemigrations --check --dry-run --settings=config.test_settings
       - run: python -m pip install -r requirements-coverage.txt
       - run: mkdir -p reports/backend
