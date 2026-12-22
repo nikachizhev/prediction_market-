@@ -28,6 +28,7 @@ const SCOPES: { key: RatingScope; label: string }[] = [
 ];
 
 const METRICS: { key: RatingBy; label: string }[] = [
+  { key: 'intuition', label: 'Чутьё' },
   { key: 'profit', label: 'Прибыль' },
   { key: 'accuracy', label: 'Точность' },
   { key: 'invites', label: 'Пригласили' },
@@ -45,9 +46,10 @@ let lastFilters: RatingFilters = { scope: 'all', by: 'profit', period: 'all' };
 type LoadState = 'loading' | 'ready' | 'error';
 
 /** "47 прогнозов · точность 64%", in the accuracy rating "47 прогнозов · прибыль +312", in «Пригласили» "5 друзей · засчитано 3". */
-function rowSub(row: RatingRow, by: RatingBy): string {
+function rowSub(row: Pick<RatingRow, 'invited' | 'counted' | 'predictions' | 'profit' | 'accuracy'>, by: RatingBy): string {
   if (by === 'invites') return `${pluralize(row.invited ?? 0, 'друг', 'друга', 'друзей')} · засчитано ${row.counted ?? 0}`;
   const count = pluralize(row.predictions, 'прогноз', 'прогноза', 'прогнозов');
+  if (by === 'intuition') return count;
   if (by === 'accuracy') return `${count} · прибыль ${formatSigned(row.profit, 0)}`;
   return row.accuracy === null ? count : `${count} · точность ${Math.round(row.accuracy * 100)}%`;
 }
@@ -165,7 +167,7 @@ export function RatingScreen() {
           </div>
         )}
 
-        {state === 'ready' && data && scope === 'all' && by !== 'invites' && <HonorBoard honor={data.honor} />}
+        {state === 'ready' && data && scope === 'all' && by !== 'invites' && by !== 'intuition' && <HonorBoard honor={data.honor} />}
 
         {state === 'ready' && data && by === 'invites' && !friendsEmpty && (
           <div className="card rating-empty">
@@ -190,7 +192,9 @@ export function RatingScreen() {
 
         {state === 'ready' && data && !friendsEmpty && data.items.length === 0 && (
           <div className="feed-message sub">
-            {by === 'accuracy'
+            {by === 'intuition'
+              ? `Для места в таблице нужно набрать минимум ${data.min_resolved} завершённых прогнозов.`
+              : by === 'accuracy'
               ? 'Пока нет завершённых прогнозов за этот период.'
               : by === 'invites'
                 ? 'За этот период пока никто не позвал друзей. Будь первым.'
@@ -231,11 +235,11 @@ export function RatingScreen() {
           </ol>
         )}
 
-        {state === 'ready' && data && !friendsEmpty && (
+        {state === 'ready' && data && (!friendsEmpty || by === 'intuition') && (
           <p className="sub rating-footnote">
-            {by === 'invites' ? 'Считаются друзья, пришедшие по твоей ссылке за этот период.' : 'Прибыль считается без бонусов.'}
+            {by === 'invites' ? 'Считаются друзья, пришедшие по твоей ссылке за этот период.' : by === 'intuition' ? 'На каждом завершённом публичном рынке ДА/НЕТ учитывается первая покупка от 10 монет. Чем ниже был шанс выбранного исхода до покупки, тем больше баллов за верный прогноз. Ошибка на вероятном исходе отнимает больше баллов. Пока прогнозов мало, балл остаётся ближе к 1000.' : 'Прибыль считается без бонусов.'}
             {scope === 'all' &&
-              by !== 'invites' &&
+              by !== 'invites' && by !== 'intuition' &&
               ` В рейтинг по точности попадают те, у кого от ${data.min_resolved} ${plural(
                 data.min_resolved,
                 'завершённого прогноза',
@@ -248,7 +252,7 @@ export function RatingScreen() {
 
       {state === 'ready' && data && !friendsEmpty && (
         <section aria-label="Твоё место" className="rating-me">
-          <span className="rating-rank is-me">{data.me ? data.me.rank : '—'}</span>
+          <span className="rating-rank is-me">{data.me?.rank ?? '—'}</span>
           <Avatar name="Ты" photo={null} label="Ты" className="is-me" frame={data.me?.frame} />
           <span className="rating-me-text">
             <span className="rating-name">Ты</span>

@@ -382,7 +382,7 @@ export interface RatingRow {
 
 export interface RatingResponse {
   items: (RatingRow & RatingPerson)[];
-  me: (RatingRow & RatingRewards) | null;
+  me: (Omit<RatingRow, 'rank'> & RatingRewards & { rank: number | null }) | null;
   /** Resolved predictions needed for the overall accuracy rating. */
   min_resolved: number;
   /** «Топ-3 прошлой недели» (phase 3f); missing on an older server and in chat ratings. */
@@ -925,7 +925,7 @@ export const api = {
   mine: () => request<MineResponse>('GET', '/mine'),
 
   rating: (
-    params: { scope?: 'all' | 'friends'; by?: 'profit' | 'accuracy' | 'invites'; period?: 'week' | 'month' | 'all' } = {},
+    params: { scope?: 'all' | 'friends'; by?: 'profit' | 'accuracy' | 'invites' | 'intuition'; period?: 'week' | 'month' | 'all' } = {},
   ) => request<RatingResponse>('GET', withQuery('/rating', params)),
 
   profile: () => request<ProfileResponse>('GET', '/profile'),

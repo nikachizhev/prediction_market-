@@ -640,6 +640,9 @@ def rating(request):
     from ..rating import invites_leaderboard
     trader = request.trader
     scope, by, period = request.GET.get("scope", "all"), request.GET.get("by", "profit"), request.GET.get("period", "all")
+    if by == "intuition":
+        from ..rating import intuition_leaderboard
+        return {**intuition_leaderboard(trader, scope=scope, period=period), "honor": board(trader)}
     if by == "invites":
         # «Пригласили» (contest 18–20.12.2026): friends who started forecasting, not money.
         return {**invites_leaderboard(trader, scope=scope, period=period), "honor": board(trader)}

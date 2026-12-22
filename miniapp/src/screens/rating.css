@@ -44,12 +44,15 @@
 
 .rating-metrics {
   display: flex;
-  gap: 6px;
+  width: 100%;
+  overflow-x: auto;
+  gap: 4px;
 }
 
-.rating-chip {
+.rating-metrics .rating-chip {
   height: 36px;
-  padding: 0 12px;
+  flex: 1 0 auto;
+  padding: 0 clamp(4px, 1.25vw, 12px);
   font-size: 13px;
   white-space: nowrap;
 }

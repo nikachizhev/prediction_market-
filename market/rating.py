@@ -261,3 +261,34 @@ def trader_stats(trader: Trader) -> dict:
         "markets_created": trader.created_questions.filter(parent__isnull=True).count(),
         "disputes_lost": trader.created_questions.filter(parent__isnull=True, creator_at_fault=True).count(),
     }
+
+
+def intuition_leaderboard(me: Trader, *, scope="all", period="all"):
+    from .honor import frames as honor_frames
+    from .intuition import ratings
+
+    since, until = period_bounds(period)
+    allowed = friends(me).values("pk") if scope == "friends" else None
+    scores = ratings(since, until, allowed)
+    people = Trader.objects.in_bulk(scores)
+    frames = honor_frames()
+    minimum = 1 if scope == "friends" else 5
+    order = sorted((pk for pk, (_, count) in scores.items() if count >= minimum),
+                   key=lambda pk: (-scores[pk][0], -scores[pk][1], pk))
+    items, mine = [], None
+    for rank, pk in enumerate(order, 1):
+        score, count = scores[pk]
+        row = {"rank": rank, "value": str(round(score)), "predictions": count,
+               "accuracy": None, "profit": "0.00", "frame": frames.get(pk)}
+        if pk == me.pk:
+            mine = row
+        if rank <= TOP:
+            trader = people[pk]
+            items.append({**row, "id": pk, "display_name": trader.display_name,
+                          "photo_url": trader.photo_url or None, "is_me": pk == me.pk})
+    if mine is None and me.pk in scores:
+        score, count = scores[me.pk]
+        mine = {"rank": None, "value": str(round(score)), "predictions": count,
+                "accuracy": None, "profit": "0.00", "frame": frames.get(me.pk)}
+    return {"items": items, "me": mine, "min_resolved": minimum,
+            "week_ends_in_days": week_ends_in_days()}
