@@ -32,7 +32,6 @@ def build_urlpatterns(legacy: bool) -> list:
     ]
     if legacy:
         return patterns + [
-            path("", lambda request: redirect("website", path="")),
             re_path(r"^web/(?P<path>.*)$", website, name="website"),
             path("abmock/", include("abmock.urls")),
             path("sources/", include("sources.urls")),
