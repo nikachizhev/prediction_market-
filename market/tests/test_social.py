@@ -95,10 +95,13 @@ def test_broadcast_deduplicated_and_anonymous(anya, boris):
     q = team_market()
     services.buy(trader(1001), q, "yes", 10, friends_counted=True)
     url = f"social/markets/{q.pk}"
+    assert anya.post(url, {"broadcast": True})[1]["queued"] == 0
+    assert not Notification.objects.filter(kind="friend_market").exists()
+    boris.post(f"social/people/{trader(1001).pk}", {"action": "subscribe"})
     for n in [1, 0]:
         assert anya.post(url, {"broadcast": True})[1]["queued"] == n
     msg = BotMessage.objects.get(kind="friend_market", trader=trader(1002))
-    assert "нашёл интересный рынок" in msg.text
+    assert "рекомендует рынок" in msg.text
     assert _friend_message_allowed(msg)
     Friendship.objects.all().delete()
     assert not _friend_message_allowed(msg)
@@ -274,7 +277,9 @@ def test_decline_and_subscription_are_separate(anya, boris):
     result = boris.post(url, {"action": "decline"})[1]
     assert result["state"] == "none" and result["subscribed"]
     assert not boris.get("social")[1]["people"]
-    connect(anya, boris)
+    assert anya.post(target, {"action": "request"})[0] == 400
+    assert boris.post(url, {"action": "request"})[0] == 200
+    assert anya.post(target, {"action": "accept"})[0] == 200
     assert boris.post(url, {"action": "decline"})[0] == 400
     assert "calibration" in boris.get(url)[1]
     result = boris.post(url, {"action": "remove"})[1]
@@ -362,3 +367,104 @@ def test_request_indicator_only_clears_displayed_incoming_requests(anya, boris):
     anya.post(target, {"action": "request"})
     assert boris.post(seen, {"ids": ids})[1]["updated"] == 0
     assert preview(boris)["has_new_requests"]
+
+
+def test_block_clears_both_directions_and_queue(anya, boris):
+    from market.models import AuthorSubscription
+    connect(anya, boris)
+    a, b = trader(1001), trader(1002)
+    aa, bb = f"social/people/{a.pk}", f"social/people/{b.pk}"
+    anya.post(bb, {"action": "subscribe"})
+    boris.post(aa, {"action": "subscribe"})
+    url = f"social/markets/{team_market().pk}"
+    assert anya.post(url, {"broadcast": True})[1]["queued"] == 1
+    assert boris.post(aa, {"action": "block"})[1]["blocked"]
+    assert not AuthorSubscription.objects.exists() and not Friendship.objects.exists()
+    assert BotMessage.objects.get(kind="friend_market").status == "skipped"
+    assert boris.get("social")[1]["blocked"][0]["id"] == a.pk
+    for action in ("subscribe", "request", "accept"):
+        assert anya.post(bb, {"action": action})[0] == 400
+    assert anya.post(url, {"invite": b.pk})[0] == 400
+    assert anya.post(bb, {"action": "unblock"})[1]["restricted"]
+    assert not boris.post(aa, {"action": "unblock"})[1]["restricted"]
+    assert not AuthorSubscription.objects.exists() and not Friendship.objects.exists()
+
+
+def test_per_friend_visibility_and_invites(anya, boris):
+    a, b = trader(1001), trader(1002)
+    aa, bb = f"social/people/{a.pk}", f"social/people/{b.pk}"
+    def change(name, allow=False):
+        return anya.post(bb, {"action": "permission", "name": name, "allow": allow})
+    assert change("allow_avatar")[0] == 400
+    connect(anya, boris)
+    assert change("blocked")[0] == 400
+    a.photo_url = "https://example.org/a.jpg"
+    a.save(update_fields=["photo_url"])
+    q = team_market()
+    url = f"social/markets/{q.pk}"
+    services.buy(a, q, "yes", 10, friends_shared=True, friends_counted=True)
+    for name in ("allow_invites", "allow_avatar", "allow_bets", "allow_markets"):
+        assert change(name)[1]["permissions"][name] is False
+    assert boris.get(aa + "/bets")[0] == 404
+    assert "calibration" not in boris.get(aa)[1]
+    assert not boris.get(url + "/votes")[1]["activity"]
+    assert not boris.get("markets", sort="friends")[1]["items"]
+    assert boris.get("social")[1]["people"][0]["photo_url"] is None
+    assert boris.get(f"traders/{a.pk}")[1]["photo_url"] is None
+    assert boris.post(url, {"invite": a.pk})[0] == 400
+    boris.post(aa, {"action": "subscribe"})
+    authored = services.create_question(creator=a, title="Турнир", resolution_criteria="Итог")
+    assert not boris.get(aa)[1]["created"]
+    assert not Notification.objects.filter(kind="author_market").exists()
+    assert boris.get(f"markets/{authored.pk}")[1]["author"]["photo_url"] is None
+    assert authored.pk in [item["id"] for item in boris.get("markets", sort="new")[1]["items"]]
+    for name in ("allow_invites", "allow_avatar", "allow_bets", "allow_markets"):
+        assert change(name, True)[0] == 200
+    assert boris.get(aa + "/bets")[1]["items"]
+    assert boris.get(aa)[1]["created"]
+    assert boris.get(f"traders/{a.pk}")[1]["photo_url"] == a.photo_url
+    assert boris.post(url, {"invite": a.pk})[0] == 200
+
+
+def test_recommendations_rate_limit_and_author_dedup(anya, boris):
+    from market.bot_notifications import _friend_message_allowed
+    connect(anya, boris)
+    a = trader(1001)
+    target = f"social/people/{a.pk}"
+    boris.post(target, {"action": "subscribe"})
+    root = services.create_question(creator=a, title="Пример", resolution_criteria="Итог")
+    assert anya.post(f"social/markets/{root.pk}", {"broadcast": True})[1]["queued"] == 0
+    for expected in [1, 1, 1, 0]:
+        assert anya.post(f"social/markets/{team_market().pk}", {"broadcast": True})[1]["queued"] == expected
+    msg = BotMessage.objects.filter(kind="friend_market").first()
+    boris.post(target, {"action": "unsubscribe"})
+    assert not _friend_message_allowed(msg)
+    assert not BotMessage.objects.filter(kind="friend_market", status="queued").exists()
+
+
+def test_personal_invites_and_broadcast_share_one_limit(anya, boris):
+    connect(anya, boris)
+    a, b = trader(1001), trader(1002)
+    url = f"social/markets/{team_market().pk}"
+    assert anya.post(url, {"invite": b.pk})[0] == 200
+    boris.post(f"social/people/{a.pk}", {"action": "subscribe"})
+    assert anya.post(url, {"broadcast": True})[1]["delivered"] == 0
+    for _ in range(2):
+        url = f"social/markets/{team_market().pk}"
+        assert anya.post(url, {"broadcast": True})[1]["delivered"] == 1
+        assert anya.post(url, {"invite": b.pk})[0] == 200
+    assert MarketInvitation.objects.count() == 1
+    assert anya.post(f"social/markets/{team_market().pk}", {"invite": b.pk})[0] == 400
+
+
+def test_block_pending_request_and_nonfriend_notifications(anya, boris):
+    a, b = trader(1001), trader(1002)
+    aa, bb = f"social/people/{a.pk}", f"social/people/{b.pk}"
+    assert anya.post(bb, {"action": "request"})[1]["state"] == "sent"
+    assert boris.post(aa, {"action": "block"})[1]["blocked"]
+    assert not Friendship.objects.exists()
+    assert not boris.get("social", preview=1)[1]["has_new_requests"]
+    assert anya.post(bb, {"action": "request"})[0] == 400
+    assert not boris.post(aa, {"action": "unblock"})[1]["restricted"]
+    assert boris.post(aa, {"action": "subscribe"})[1]["subscribed"]
+    assert anya.post(f"social/markets/{team_market().pk}", {"broadcast": True})[1]["delivered"] == 0

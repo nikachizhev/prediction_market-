@@ -672,7 +672,9 @@ def trader_profile(request, pk: int):
     first, second = sorted((request.trader.pk, trader.pk))
     field = "views_by_first" if first == request.trader.pk else "views_by_second"
     Friendship.objects.filter(first_id=first, second_id=second, accepted=True).update(**{field: F(field) + 1})
-    return {"id": trader.pk, "display_name": trader.display_name, "photo_url": trader.photo_url or None,
+    from ..friends import hidden_avatars
+    photo = None if trader.pk in hidden_avatars(request.trader) else trader.photo_url or None
+    return {"id": trader.pk, "display_name": trader.display_name, "photo_url": photo,
             "frame": frame(trader), "badges": s.badges(trader, own=False)}
 
 

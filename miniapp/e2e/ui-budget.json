@@ -65,8 +65,8 @@
   },
   "trader": {
     "title": "Чужой профиль",
-    "firstScreen": 2,
-    "total": 2,
+    "firstScreen": 3,
+    "total": 3,
     "primary": 1,
     "small": 0,
     "words": 33

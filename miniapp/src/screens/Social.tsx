@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { request, type TraderProfile, type CalibrationBucket } from '../api';
+import { BottomSheet } from '../components/BottomSheet';
 import { Avatar } from '../components/Avatar';
 import { FrameCaption } from '../components/FrameCaption';
 import { Calibration } from '../components/Calibration';
@@ -19,19 +20,32 @@ type Purchase = {
 type Stream = { activity: Purchase[] };
 type Network = {
   people: (User & { state: State; photo_url: string | null })[];
+  blocked?: User[];
   friend_count?: number;
   has_new_requests?: boolean;
   unread_requests?: number[];
 };
 type ActiveMarket = { id: number; title: string; closes_at: string | null };
 type ActiveBet = ActiveMarket & { market: number; side: 'yes' | 'no'; option: string | null };
+const permissions = {
+  allow_invites: 'Приглашать меня на рынки',
+  allow_bets: 'Видеть мои ставки и статистику',
+  allow_markets: 'Видеть рынки в моём профиле',
+  allow_avatar: 'Видеть мою аватарку',
+} as const;
+type Permission = keyof typeof permissions;
 type Profile = {
+  blocked: boolean;
+  restricted: boolean;
+  permissions?: Record<Permission, boolean>;
+  bets_visible: boolean;
+  markets_visible: boolean;
   state: State;
   subscribed: boolean;
   calibration?: CalibrationBucket[];
   created: ActiveMarket[];
 };
-type Market = { queued: number | null; people: (User & { invited: boolean })[]; mine: Purchase[] };
+type Market = { recipients: number; delivered: number; has_friends: boolean; queued: number | null; people: (User & { invited: boolean })[]; mine: Purchase[] };
 
 function useSocial<T>(path: string, revision?: string) {
   const [data, setData] = useState<T>();
@@ -139,6 +153,11 @@ export function Friends({ full = false }: { full?: boolean }) {
       <span aria-hidden="true">→</span>
     </Link>}
     {data && !people.length && <p className="sub">{needle ? 'Никого не нашли' : full ? 'Пока нет друзей и заявок' : 'Пока нет друзей'}</p>}
+    {full && !!data?.blocked?.length && <details className="card social">
+      <summary>Заблокированные · {data.blocked.length}</summary>
+      {data.blocked.filter(p => p.name.toLocaleLowerCase('ru').includes(needle)).map(p =>
+        <Link className="social-link" key={p.id} to={`/trader/${p.id}`}>{p.name} · №{p.id} →</Link>)}
+    </details>}
     {groups.map(({ title, rows }) => rows.length > 0 && (
       <section className="card social" key={title}>
         {full ? <strong>{title} · {rows.length}</strong> :
@@ -182,9 +201,12 @@ function ActiveBets({ id }: { id: number }) {
 
 function ProfileMarkets({ id, data }: { id: number; data: Profile }) {
   const [showBets, setBets] = useState(false);
-  const bets = showBets && data.state === 'friends';
+  const canBet = data.state === 'friends' && data.bets_visible !== false;
+  const canMarket = data.markets_visible !== false;
+  if (!canBet && !canMarket) return null;
+  const bets = canBet && (showBets || !canMarket);
   return <section className="card social">
-    {data.state !== 'friends' ? <strong>Активные рынки</strong> : <div className="person-tabs" role="group" aria-label="Активность пользователя">
+    {!canBet || !canMarket ? <strong>{bets ? 'Активные ставки' : 'Активные рынки'}</strong> : <div className="person-tabs" role="group" aria-label="Активность пользователя">
       <button type="button" aria-pressed={!bets} onClick={() => setBets(false)}>Активные рынки</button>
       <button type="button" aria-pressed={bets} onClick={() => setBets(true)}>Активные ставки</button>
     </div>}
@@ -201,6 +223,7 @@ function ProfileMarkets({ id, data }: { id: number; data: Profile }) {
 
 export function Person({ trader }: { trader: TraderProfile }) {
   const id = trader.id;
+  const [menu, setMenu] = useState(false);
   const { data, status, send, busy } = useSocial<Profile>(`/social/people/${id}`);
   const label = data?.subscribed ? 'Отключить уведомления о рынках' : 'Уведомлять о новых рынках';
   return <>
@@ -209,7 +232,7 @@ export function Person({ trader }: { trader: TraderProfile }) {
       <div className="profile-who">
         <div className="person-name">
           <h1 className="profile-name">{trader.display_name}</h1>
-          {data && <button type="button" className="author-bell" title={label} aria-label={label}
+          {data && !data.restricted && <button type="button" className="author-bell" title={label} aria-label={label}
             aria-pressed={data.subscribed} disabled={busy}
             onClick={() => send({ action: data.subscribed ? 'unsubscribe' : 'subscribe' })}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill={data.subscribed ? 'currentColor' : 'none'}
@@ -217,12 +240,42 @@ export function Person({ trader }: { trader: TraderProfile }) {
               <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0" />
             </svg>
           </button>}
+          {data && <button type="button" className="author-bell" aria-label="Настройки доступа"
+            aria-haspopup="dialog" aria-expanded={menu} onClick={() => setMenu(true)}>
+            <svg width="20" height="22" viewBox="0 0 20 22" fill="currentColor" aria-hidden="true">
+              <circle cx="10" cy="4" r="2" /><circle cx="10" cy="11" r="2" /><circle cx="10" cy="18" r="2" />
+            </svg>
+          </button>}
         </div>
         <FrameCaption frame={trader.frame} />
       </div>
     </header>
+    {data && <BottomSheet open={menu} onClose={() => setMenu(false)} label="Настройки доступа">
+      <div className="social access-sheet">
+        <h2 className="profile-section-title">{trader.display_name}</h2>
+        {data.state === 'friends' && data.permissions && <>
+          <span className="sub small">Разрешить этому другу</span>
+          {(Object.keys(permissions) as Permission[]).map(name => (
+            <button type="button" className="access-toggle" role="switch" key={name}
+              disabled={busy} aria-checked={data.permissions![name]}
+              onClick={() => send({ action: 'permission', name, allow: !data.permissions![name] })}>
+              {permissions[name]}<span aria-hidden="true" />
+            </button>
+          ))}
+          <p className="sub small">Скрытые в профиле рынки остаются в общей ленте. Уведомления об их публикации другу не придут.</p>
+        </>}
+        {status}
+        <button className="button-secondary" disabled={busy} onClick={() => {
+          if (!data.blocked && !window.confirm('Заблокировать пользователя? Дружба, заявки и взаимные подписки будут удалены.')) return;
+          setMenu(false);
+          void send({ action: data.blocked ? 'unblock' : 'block' });
+        }}>{data.blocked ? 'Разблокировать' : 'Заблокировать'}</button>
+        <button className="button-secondary" onClick={() => setMenu(false)}>Закрыть</button>
+      </div>
+    </BottomSheet>}
     <section className="card social">{status}
-    {data && <>
+    {data?.restricted && <span className="sub">{data.blocked ? 'Вы заблокировали пользователя' : 'Взаимодействие недоступно'}</span>}
+    {data && !data.restricted && <>
       <span className="small sub">Игровой ID · {id}</span>
       {data.state !== 'friends' && <span className="small sub">Ставки и статистика доступны только друзьям.</span>}
       {data.state === 'friends' && <strong>Вы друзья</strong>}
@@ -244,7 +297,7 @@ export function Person({ trader }: { trader: TraderProfile }) {
           <h2 className="profile-section-title">Точность прогнозов</h2>
           <p className="small sub">Пока нет публичных прогнозов с итогом, доступных для статистики.</p>
         </section>)}
-    {data && <ProfileMarkets id={id} data={data} />}
+    {data && !data.restricted && <ProfileMarkets id={id} data={data} />}
   </>;
 }
 
@@ -275,22 +328,25 @@ export function MarketFriends({ id, spent }: { id: number; spent?: string }) {
     {status}
     {data && <>
       <div className="social-actions">
-        <button className="button-secondary" disabled={busy || !data.people.length}
+        <button className="button-secondary" disabled={busy || !data.has_friends}
           onClick={() => setConfirm(!confirm)}>Разослать друзьям</button>
         <button className="button-secondary" aria-expanded={show} onClick={() => setShow(!show)}>
           {show ? 'Скрыть ставки' : 'Посмотреть ставки друзей'}
         </button>
       </div>
       {confirm && <div className="social">
-        <span>Отправить рынок всем друзьям через бота? Получателей — {data.people.length}. Повторно сообщение не придёт.</span>
-        <button className="button-primary is-ink" disabled={busy} onClick={() => {
+        <span>{data.recipients
+          ? `Отправить друзьям, которые включили ваш колокольчик? Получателей — ${data.recipients}.`
+          : 'Сейчас нет новых получателей. Рассылка доступна друзьям, которые включили ваш колокольчик.'}</span>
+        <span className="small sub">Один рынок отправляется один раз. До трёх рекомендаций и личных приглашений одному другу за 24 часа.</span>
+        {data.recipients > 0 && <button className="button-primary is-ink" disabled={busy} onClick={() => {
           setConfirm(false);
           void send({ broadcast: true });
-        }}>Отправить всем</button>
+        }}>Отправить</button>}
         <button className="button-secondary" onClick={() => setConfirm(false)}>Отмена</button>
       </div>}
-      {data.queued !== null && <span role="status" className="sub small">Новых сообщений в очереди бота — {data.queued}</span>}
-      {!data.people.length && <Link to="/friends">Добавить друзей →</Link>}
+      {data.queued !== null && <span role="status" className="sub small">Рекомендаций в приложении — {data.delivered}. В очереди бота — {data.queued}</span>}
+      {!data.has_friends && <Link to="/friends">Добавить друзей →</Link>}
       {show && <Votes id={id} />}
       {!!data.people.length && <details>
         <summary>Пригласить лично</summary>

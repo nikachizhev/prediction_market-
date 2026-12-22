@@ -72,6 +72,24 @@ class AuthorSubscription(models.Model):
         ]
 
 
+class ContactRestriction(models.Model):
+    """A permanent block or a temporary pause after a declined friend request."""
+    owner = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="contact_restrictions")
+    target = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="restricted_by")
+    blocked = models.BooleanField(default=False)
+    allow_invites = models.BooleanField(default=True)
+    allow_bets = models.BooleanField(default=True)
+    allow_markets = models.BooleanField(default=True)
+    allow_avatar = models.BooleanField(default=True)
+    requests_after = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=["owner", "target"], name="unique_contact_restriction"),
+            models.CheckConstraint(condition=~Q(owner=models.F("target")), name="contact_not_self"),
+        ]
+
+
 class Friendship(models.Model):
     first = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_first")
     second = models.ForeignKey(Trader, on_delete=models.CASCADE, related_name="friendships_second")
