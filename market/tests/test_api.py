@@ -399,3 +399,15 @@ def test_create_and_trade_multi_option_market(anya, boris):
     assert code == 200
     assert trade_res["market"]["prob"] > 0.5
 
+
+
+def test_intuition_rating_endpoint(anya):
+    player = trader(1001)
+    market = Question.objects.create(title="Intuition API")
+    services.buy(player, market, "yes", 10)
+    services.resolve(market, "yes")
+    status, data = anya.get("rating", by="intuition", scope="friends")
+    assert status == 200
+    assert data["me"]["value"] == "1024"
+    assert data["me"]["predictions"] == 1
+    assert data["items"][0]["is_me"]
