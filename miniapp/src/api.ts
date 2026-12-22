@@ -220,6 +220,11 @@ export interface Position {
 
 export type SubmarketDetail = SubmarketCard;
 
+export interface SettlementReceipt {
+  lines: { kind: string; label: string; amount: Money }[];
+  total: Money;
+}
+
 export interface MarketDetail extends MarketCard {
   criteria: string;
   resolves_at: string;
@@ -241,6 +246,7 @@ export interface MarketDetail extends MarketCard {
   trade_block?: string | null;
   /** How much can be staked right now (trade limit, per-market cap, balance). */
   max_amount: Money;
+  settlement_receipt?: SettlementReceipt | null;
   my_position: Position | null;
   trades: { side: Side; amount: Money; prob_after: number; at: string; sell: boolean }[];
   /** Up to 3 sharpest single-trade price moves, anonymous (phase 2; may be missing). */

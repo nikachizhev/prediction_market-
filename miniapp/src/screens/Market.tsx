@@ -1,8 +1,8 @@
 import { MarketFriends } from "./Social";
 // Market card from docs/mockups/Market.dc.html: open / waiting / review / finished states.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError, fetchMarketEvidence, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type Side, type SubmarketCard } from '../api';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api, ApiError, fetchMarketEvidence, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type SettlementReceipt, type Side, type SubmarketCard } from '../api';
 import { lineYAt } from '../chartMotion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { Avatar } from '../components/Avatar';
@@ -60,6 +60,7 @@ type LoadState = 'loading' | 'ready' | 'notfound' | 'error';
 export function MarketScreen() {
   const { id } = useParams();
   const marketId = Number(id);
+  const [search] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
   const { me } = useSession();
@@ -505,8 +506,12 @@ export function MarketScreen() {
           <section className="card mk-section" aria-label="Итог">
             <span className="sub small">Итог</span>
             <span className="mk-outcome">Отменён</span>
-            <p className="mk-text">Рынок отменён, монеты вернулись.</p>
+            {!m.settlement_receipt && <p className="mk-text">Рынок отменён.</p>}
           </section>
+        )}
+
+        {m.settlement_receipt && (view.phase === 'resolved' || view.phase === 'annulled') && (
+          <Receipt key={`receipt-${m.id}`} receipt={m.settlement_receipt} linked={search.get('receipt') === '1'} />
         )}
 
         {isMulti ? (
@@ -939,6 +944,41 @@ function withOpenCard(market: MarketDetail, fresh: MarketDetail): MarketDetail {
   };
 }
 
+function Receipt({ receipt, linked }: { receipt: SettlementReceipt; linked: boolean }) {
+  const block = useRef<HTMLDetailsElement>(null);
+
+  useEffect(() => {
+    if (linked) block.current?.scrollIntoView({ block: 'center' });
+  }, [linked]);
+
+  const total = Number(receipt.total);
+  const tone = total > 0 ? 'is-up' : total < 0 ? 'is-down' : '';
+  return (
+    <details className="card mk-receipt" ref={block} open={linked || undefined}>
+      <summary>
+        <span>
+          <strong>Квитанция</strong>
+          <small className="sub">Твой расчёт по рынку</small>
+        </span>
+        <strong className={tone}>{formatSigned(total)}</strong>
+        <span className="mk-receipt-chevron" aria-hidden="true" />
+      </summary>
+      <dl>
+        {receipt.lines.map(({ kind, label, amount }) => (
+          <div key={kind}>
+            <dt>{label}</dt>
+            <dd>{formatSigned(amount)}</dd>
+          </div>
+        ))}
+        <div className="mk-receipt-total">
+          <dt>Итого, монет</dt>
+          <dd className={tone}>{formatSigned(total)}</dd>
+        </div>
+      </dl>
+    </details>
+  );
+}
+
 function ResolvedSection({ market }: { market: MarketDetail }) {
   const subs = market.submarkets && market.submarkets.length > 0 ? market.submarkets : null;
   const outcome = market.outcome;
@@ -960,6 +1000,7 @@ function ResolvedSection({ market }: { market: MarketDetail }) {
     result = settledResult(market.my_position, outcome);
     totalSpent = Number(market.my_position.spent);
   }
+  const payoutLine = market.settlement_receipt?.lines.find((entry) => entry.kind === 'payout');
   const rv = resolutionView(market.resolution);
   return (
     <section className="card mk-section mk-resolved" aria-label="Итог">
@@ -976,7 +1017,8 @@ function ResolvedSection({ market }: { market: MarketDetail }) {
         ) : (
           <span className={`mk-outcome ${outcome === 'yes' ? 'is-yes' : outcome === 'no' ? 'is-no' : ''}`}>{outcomeLabel(outcome)}</span>
         )}
-        {result && totalSpent > 0 && (
+        {payoutLine && <span className="mk-result">Выплата {formatMoney(payoutLine.amount)}</span>}
+        {!market.settlement_receipt && result && totalSpent > 0 && (
           <span className="mk-result">
             Ты получил {formatMoney(Math.floor(result.payout), 0)}{' '}
             <span className={result.profit >= 0 ? 'is-up' : 'is-down'}>({formatSigned(Math.round(result.profit), 0)})</span>

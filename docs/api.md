@@ -70,6 +70,7 @@ interface MarketDetail extends MarketCard {
   author: { display_name: string; photo_url: string | null; resolved: number; disputes_lost: number };
   is_creator: boolean; can_trade: boolean; trade_block: string | null;   // причина, почему ставить нельзя max_amount: Money;   // сколько можно поставить сейчас (лимит сделки, 500 на рынок, баланс)
   my_position: Position | null;
+  settlement_receipt: { lines: { kind: string; label: string; amount: Money }[]; total: Money } | null;
   b: number;                         // глубина рынка LMSR
   trades: { side: Side; amount: Money; prob_before: number; prob_after: number; at: string; sell: boolean }[];   // анонимная лента, последние 20
   resolution: { proposed_outcome: Side | "cancel" | null; evidence_url: string | null; note: string; dispute_until: string | null; can_dispute: boolean } | null;
@@ -81,6 +82,8 @@ interface TradeResult { balance: Money; market: MarketDetail; trade: { side: Sid
 
 interface LedgerEntry { kind: string; label: string; amount: Money; at: string; market: { id: number; title: string } | null }
 ```
+
+Квитанция в `settlement_receipt` доступна после расчёта или отмены рынка, если у текущего пользователя есть операции по нему. Для рынка с вариантами учитываются операции по всем его вариантам. Суммы в строках подписаны, а `total` — их сумма. Покупки уже включают комиссии.
 
 ## Эндпоинты
 
