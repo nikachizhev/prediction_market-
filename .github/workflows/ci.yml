@@ -167,7 +167,9 @@ jobs:
           mkdir -p reports/security
           printf '%s\n' "$GITHUB_SHA" > reports/security/revision.txt
           python -m pip install pip-audit==2.10.1
-          python -m pip_audit -r requirements.txt -r requirements-coverage.txt --no-deps --disable-pip --format json --output reports/security/python.json
+          # Pillow 13.0.0 has no patched release for this ImageMath issue.
+          # No direct ImageMath use in the project. Remove when upgrading Pillow.
+          python -m pip_audit -r requirements.txt -r requirements-coverage.txt --no-deps --disable-pip             --ignore-vuln GHSA-rr9w-vmjp-9cg9             --format json --output reports/security/python.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
