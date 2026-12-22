@@ -60,6 +60,12 @@ for (const screen of screens) {
     expect(problems.failed, 'API ответило ошибкой: экран показал бы ошибку вместо себя').toEqual([]);
 
     const density: Density = await page.evaluate(measure);
+    if (process.env.BROWSER_COVERAGE === '1') {
+      const coverage = await page.evaluate(() => Reflect.get(window, '__coverage__'));
+      expect(coverage, 'Build with --mode browser-coverage').toBeTruthy();
+      fs.mkdirSync('test-results/coverage', { recursive: true });
+      fs.writeFileSync('test-results/coverage/' + screen.id + '.json', JSON.stringify(coverage));
+    }
     const budgets = readBudgets();
     const budget = budgets[screen.id];
     const summary = METRICS.map(([key, name]) => `${name} ${density[key]}${budget ? `/${budget[key]}` : ''}`).join(', ');
