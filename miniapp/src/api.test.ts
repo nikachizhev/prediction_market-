@@ -49,13 +49,13 @@ describe('api client', () => {
     const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/markets/7/buy');
     expect(init.method).toBe('POST');
-    expect(JSON.parse(init.body as string)).toEqual({ side: 'yes', amount: '50.00', request_key: "key-1", friends_counted: true });
+    expect(JSON.parse(init.body as string)).toEqual({ side: 'yes', amount: '50.00', request_key: "key-1", friends_counted: true, friends_shared: true });
   });
 
   it("preserves the opt-out in a buy request", async () => {
     const fetch = mockFetch(200, {});
-    await api.buy(7, "no", "10.00", "private", false);
-    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string).friends_counted).toBe(false);
+    await api.buy(7, "no", "10.00", "private", false, false);
+    expect(JSON.parse(fetch.mock.calls[0][1]!.body as string)).toMatchObject({ friends_counted: false, friends_shared: false });
   });
 
   it('generates a request_key when none is given', async () => {

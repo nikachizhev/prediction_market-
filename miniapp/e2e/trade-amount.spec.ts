@@ -30,7 +30,10 @@ test('Telegram confirms the selected stake while the new quote is pending', asyn
   await expect(panel.locator('.quote-strong')).toBeVisible();
   await panel.getByRole('button', { name: '10', exact: true }).click();
   await expect(panel.locator('.quote-strong')).toHaveCount(0);
+  const hidden = panel.getByLabel("Ставка не видна друзьям");
+  await expect(hidden).not.toBeChecked();
+  await hidden.check();
   const sent = page.waitForRequest('**/buy');
   await panel.getByRole('button', { name: 'Прогноз НЕТ на 10' }).click();
-  expect((await sent).postDataJSON()).toMatchObject({ side: 'no', amount: '10.00' });
+  expect((await sent).postDataJSON()).toMatchObject({ side: 'no', amount: '10.00', friends_shared: false, friends_counted: true });
 });

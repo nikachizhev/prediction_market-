@@ -189,7 +189,8 @@ def _get_position(trader: Trader, question: Question) -> Position:
 
 
 @transaction.atomic
-def buy(trader: Trader, question: Question, side: str, amount: Decimal | float | int | str, *, request_key=None, friends_counted=False) -> Trade:
+def buy(trader: Trader, question: Question, side: str, amount: Decimal | float | int | str, *,
+        request_key=None, friends_counted=False, friends_shared=False) -> Trade:
     _check_side(side)
     amount = _d(amount)
     question = Question.objects.select_for_update().get(pk=question.pk)
@@ -245,6 +246,7 @@ def buy(trader: Trader, question: Question, side: str, amount: Decimal | float |
         prob_before=q["prob_before"], prob_after=q["new_prob"],
         request_key=request_key, requested_amount=amount,
         friends_counted=friends_counted,
+        friends_shared_at=timezone.now() if friends_shared and not question.group_id else None,
     )
     question.save(update_fields=["q_yes", "q_no", "pool_yes", "pool_no", "fee_pool"])
     pos.save()

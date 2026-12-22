@@ -177,6 +177,7 @@ export const router = createBrowserRouter(
         { path: '/create', element: <CreateScreen /> },
         { path: '/rating', element: <RatingScreen /> },
         { path: '/friends', element: <Friends /> },
+        { path: '/friends/all', element: <Friends full /> },
         { path: '/profile', element: <ProfileScreen /> },
         { path: '/trader/:id', element: <TraderScreen /> },
         { path: '/giveaway', element: <GiveawayScreen /> },

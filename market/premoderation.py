@@ -161,7 +161,7 @@ def apply_decision(pk, state, reason, *, actor, expected_hash, job=None):
     Question.objects.filter(Q(pk=root.pk) | Q(parent_id=root.pk)).update(
         publication_state=state, publication_reason=reason, publication_hash=expected_hash,
         publication_job=None, publication_retry_at=timezone.now()+timedelta(minutes=5) if state == "error" else None)
-    PublicationDecision.objects.create(question=root, content_hash=expected_hash, decision=state,
+    decision = PublicationDecision.objects.create(question=root, content_hash=expected_hash, decision=state,
         reason=reason, actor=actor, model=settings.PREMODERATION_MODEL if actor == "automatic" else "")
     if state == "rejected":
         from .services import annul
@@ -170,6 +170,9 @@ def apply_decision(pk, state, reason, *, actor, expected_hash, job=None):
     if state == "approved":
         from .bot_resolution import announce_created
         root.refresh_from_db()
+        from .bot_notifications import author_market
+        if not root.publication_decisions.filter(decision="approved").exclude(pk=decision.pk).exists():
+            author_market(root)
         transaction.on_commit(lambda: announce_created(root))
     return True
 

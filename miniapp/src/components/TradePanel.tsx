@@ -19,12 +19,13 @@ export const SIDE_FILL: Record<Side, string> = sideFills();
 interface TradePanelProps {
   market: MarketDetail;
   initialSide: Side;
-  onConfirm: (side: Side, amount: number, quote: Quote | null, counted: boolean) => void;
+  onConfirm: (side: Side, amount: number, quote: Quote | null, counted: boolean, shared: boolean) => void;
 }
 
 /** Side switch, stake slider with quick buttons, live quote and the confirm button. */
 export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) {
   const { me } = useSession();
+  const [hidden, setHidden] = useState(false);
   const [exclude, setExclude] = useState(false);
   const max = maxStake(market.max_amount);
   const [side, setSide] = useState<Side>(initialSide);
@@ -167,22 +168,40 @@ export function TradePanel({ market, initialSide, onConfirm }: TradePanelProps) 
         )}
       </div>
 
-      <FriendStatsChoice exclude={exclude} change={setExclude} chat={!!market.chat} />
+      <FriendStatsChoice exclude={exclude} change={setExclude} hidden={hidden} hide={setHidden} chat={!!market.chat} />
       <MainAction
         inline
         text={`Прогноз ${sideLabel(side)} на ${amount}`}
         color={SIDE_FILL[side]}
         disabled={amount < 1}
-        onClick={() => onConfirm(side, amount, current, !exclude)}
+        onClick={() => onConfirm(side, amount, current, !exclude, !market.chat && !hidden)}
       />
       <div className="limit-note sub">Максимум за сделку — {formatMoney(max)}</div>
     </div>
   );
 }
 
-export function FriendStatsChoice({ exclude, change, chat }: { chat?: boolean; exclude: boolean; change: (v: boolean) => void }) {
-  return <div>
-    <label><input type="checkbox" checked={exclude} onChange={e => change(e.target.checked)} /> {chat ? 'Не показывать рынок друзьям по этой ставке' : 'Не учитывать мою ставку в статистике друзей'}</label>
-    {!exclude && <p className="small sub">{chat ? 'Рынок увидят только друзья из этого чата. Ставка останется скрытой.' : 'Рынок появится у друзей. В процентах учитывается последний голос без имени и суммы.'}</p>}
+export function FriendStatsChoice({ exclude, change, hidden, hide, chat }: {
+  chat?: boolean;
+  exclude: boolean;
+  change: (value: boolean) => void;
+  hidden: boolean;
+  hide: (value: boolean) => void;
+}) {
+  return <div className="friend-choices">
+    {!chat && <label>
+      <input type="checkbox" checked={hidden} onChange={e => hide(e.target.checked)} />
+      Ставка не видна друзьям
+    </label>}
+    <label>
+      <input type="checkbox" checked={exclude} onChange={e => change(e.target.checked)} />
+      {chat ? 'Не показывать рынок друзьям по этой ставке' : 'Не учитывать мою ставку в статистике друзей'}
+    </label>
+    <p className="small sub">
+      {chat ? (exclude ? 'Ставка скрыта.' : 'Рынок увидят только друзья из этого чата. Ставка останется скрытой.')
+        : hidden ? (exclude ? 'Друзья не увидят ставку и она не попадёт в статистику.'
+          : 'Ставка скрыта. Рынок появится в ленте друзей, голос учтётся без имени и суммы.')
+        : 'Нынешние и будущие друзья увидят имя, исход, сумму и время ставки.'}
+    </p>
   </div>;
 }

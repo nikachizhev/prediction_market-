@@ -1707,9 +1707,7 @@
    "status": 200,
    "body": {
     "state": "none",
-    "profit": "0.00",
-    "correct": 0,
-    "count": 0,
+    "subscribed": false,
     "created": []
    }
   },

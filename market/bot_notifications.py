@@ -59,7 +59,7 @@ BROADCAST_FLUSH_SECONDS = 40
 # Filters of the «Уведомления» screen. Everything else (creator events, outcome asks, groups) is «Мои рынки».
 LEASE = timedelta(minutes=5)
 PAY_KINDS = ("results", "referral", "daily", "insurance", "market_result")
-MARKETS_KINDS = ("moves", "closing", "market_change", "market_invite")
+MARKETS_KINDS = ("moves", "closing", "market_change", "market_invite", "author_market")
 
 
 def group_of(kind: str) -> str:
@@ -206,7 +206,23 @@ def _pace(last: float | None) -> float:
     return clock.monotonic()
 
 
+def author_market(question):
+    """Called inside the transaction that first publishes a public market."""
+    if (not question.creator_id or question.parent_id or question.group_id or question.hidden_at
+            or question.kind != Question.Kind.LMSR or not question.accepting_entries):
+        return
+    followers = Trader.objects.filter(author_subscriptions__author_id=question.creator_id).exclude(user__is_active=False)
+    for follower in followers.iterator():
+        enqueue(follower, "author_market", f"author:{question.pk}:{follower.pk}",
+                f"Новый рынок · {question.creator.display_name}", f"«{question.title}»",
+                question=question, payload={"reply_markup": market_button(question)})
+
+
 def _friend_message_allowed(message):
+    if message.kind == "author_market":
+        q = message.question
+        return bool(q and q.accepting_entries and not q.group_id and not q.hidden_at
+                    and message.trader.author_subscriptions.filter(author_id=q.creator_id).exists())
     if message.kind != "friend_market":
         return True
     from .friends import accepted_ids
