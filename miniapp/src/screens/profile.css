@@ -1,6 +1,8 @@
 /* Profile (docs/mockups/Profile.dc.html). */
 
 .profile {
+  /* Keep the visually hidden labels inside the profile scroll area. */
+  position: relative;
   padding: 16px var(--gutter);
   display: flex;
   flex-direction: column;
