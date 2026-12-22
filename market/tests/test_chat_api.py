@@ -387,14 +387,19 @@ def test_create_market_without_chat_is_public(anya):
 
 # --- the feed, search, recommendations and similar -------------------------------------
 
-def test_chat_markets_stay_out_of_feed_search_and_similar(anya, boris):
+def test_chat_markets_in_new_only_for_members(anya, boris, vera):
     group = chat()
     join(group, ANYA)
     join(group, BORIS)
     title = "Закроет ли больше половины потока сессию без троек?"
     in_chat = chat_market(group, BORIS, title=title)
     public = market_by(BORIS, title="Выпадет ли снег до декабря?")
-    for sort in ("hot", "new", "soon", "recommended"):
+    new = anya.get("markets", sort="new")[1]
+    assert ids(new["items"]) == [public.pk, in_chat.pk] and new["total"] == 2
+    assert new["items"][1]["chat"]["code"] == group.code
+    assert ids(anya.get("markets", sort="new", q="сессию")[1]["items"]) == [in_chat.pk]
+    assert vera.get("markets", sort="new", q="сессию")[1]["total"] == 0
+    for sort in ("hot", "soon", "recommended"):
         code, feed = anya.get("markets", sort=sort)
         assert code == 200 and ids(feed["items"]) == [public.pk] and feed["total"] == 1
     assert anya.get("markets", q="сессию")[1]["items"] == []
@@ -404,6 +409,21 @@ def test_chat_markets_stay_out_of_feed_search_and_similar(anya, boris):
     created = boris.get("mine")[1]["created"]
     assert {c["id"]: c["chat"] for c in created} == {
         in_chat.pk: {"code": group.code, "title": "Группа ПИ-24"}, public.pk: None}
+
+
+def test_new_feed_omits_unverified_and_former_memberships(anya, boris):
+    group = chat()
+    join(group, BORIS)
+    join(group, ANYA, checked=False)
+    chat_market(group, BORIS)
+    group.bot_active = False
+    group.save(update_fields=["bot_active"])
+    assert anya.get("markets", sort="new")[1]["total"] == 0
+    group.bot_active = True
+    group.save(update_fields=["bot_active"])
+    with telegram({ANYA: "left"}):
+        assert anya.get("markets", sort="new")[1]["total"] == 0
+    assert not chats.chats_of(trader(ANYA)).exists()
 
 
 def test_old_group_markets_keep_their_place(anya, boris):

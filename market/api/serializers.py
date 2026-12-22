@@ -282,7 +282,8 @@ def position(pos: Position | None, question: Question) -> dict | None:
     }
 
 
-def author(trader: Trader | None) -> dict:
+def author(trader: Trader | None, viewer=None) -> dict:
+    from ..friends import hidden_avatars
     if trader is None:
         return {"display_name": "Команда", "photo_url": None, "resolved": 0, "disputes_lost": 0,
                 "resolved_by_participants": 0, "resolved_by_ai": 0, "frame": None}
@@ -292,7 +293,7 @@ def author(trader: Trader | None) -> dict:
     # Finished with a participant's outcome that stood (no dispute against it was upheld).
     by_participants = (resolved.filter(proposed_by__isnull=False).exclude(proposed_by=trader)
                        .exclude(disputes__upheld=True).distinct().count())
-    return {"display_name": trader.display_name, "photo_url": trader.photo_url or None,
+    return {"display_name": trader.display_name, "photo_url": None if trader.pk in hidden_avatars(viewer) else trader.photo_url or None,
             "resolved": resolved.count(),
             "disputes_lost": markets.filter(creator_at_fault=True).count(),
             "resolved_by_participants": by_participants,
@@ -342,7 +343,7 @@ def detail(question: Question, trader: Trader) -> dict:
     trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
     data.update({
         "criteria": question.resolution_criteria, "resolves_at": iso(question.resolves_at),
-        "author": author(question.creator),
+        "author": author(question.creator, trader),
         "is_creator": is_creator,
         "can_trade": block is None, "trade_block": block,
         "max_amount": money(services.max_buy_amount(trader, question)),

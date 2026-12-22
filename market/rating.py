@@ -159,6 +159,8 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
         frames = honor_frames()
     else:
         frames = {}
+    from .friends import hidden_avatars
+    hidden_photos = hidden_avatars(me)
     items, mine = [], None
     for rank, (value, _, t, evaluated, share, profit) in enumerate(rows, start=1):
         shown = f"{value:.4f}" if by == "accuracy" else f"{value:.2f}"
@@ -169,7 +171,7 @@ def leaderboard(me: Trader | None, *, scope: str = "all", by: str = "profit", pe
         if is_me:
             mine = row
         if rank <= TOP:
-            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": t.photo_url or None,
+            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": None if t.pk in hidden_photos else t.photo_url or None,
                           "is_me": is_me})
     return {"items": items, "me": mine,
             "min_resolved": min_resolved if group is not None else settings.RATING_ACCURACY_MIN_RESOLVED,
@@ -212,6 +214,8 @@ def invites_leaderboard(me: Trader, *, scope: str = "all", period: str = "all") 
     order = sorted(counts, key=lambda pk: (-counts[pk][1], -counts[pk][0], pk))
     from .honor import frames as honor_frames
     frames = honor_frames()
+    from .friends import hidden_avatars
+    hidden_photos = hidden_avatars(me)
     items, mine = [], None
     for rank, pk in enumerate(order, start=1):
         joined, counted = counts[pk]
@@ -222,7 +226,7 @@ def invites_leaderboard(me: Trader, *, scope: str = "all", period: str = "all") 
             mine = row
         if rank <= TOP:
             t = people[pk]
-            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": t.photo_url or None,
+            items.append({**row, "id": t.pk, "display_name": t.display_name, "photo_url": None if t.pk in hidden_photos else t.photo_url or None,
                           "is_me": is_me})
     return {"items": items, "me": mine, "min_resolved": settings.RATING_ACCURACY_MIN_RESOLVED,
             "week_ends_in_days": week_ends_in_days(), "predictions_needed": settings.REFERRAL_PREDICTIONS,
@@ -275,6 +279,8 @@ def intuition_leaderboard(me: Trader, *, scope="all", period="all"):
     minimum = 1 if scope == "friends" else 5
     order = sorted((pk for pk, (_, count) in scores.items() if count >= minimum),
                    key=lambda pk: (-scores[pk][0], -scores[pk][1], pk))
+    from .friends import hidden_avatars
+    hidden_photos = hidden_avatars(me)
     items, mine = [], None
     for rank, pk in enumerate(order, 1):
         score, count = scores[pk]
@@ -285,7 +291,7 @@ def intuition_leaderboard(me: Trader, *, scope="all", period="all"):
         if rank <= TOP:
             trader = people[pk]
             items.append({**row, "id": pk, "display_name": trader.display_name,
-                          "photo_url": trader.photo_url or None, "is_me": pk == me.pk})
+                          "photo_url": None if trader.pk in hidden_photos else trader.photo_url or None, "is_me": pk == me.pk})
     if mine is None and me.pk in scores:
         score, count = scores[me.pk]
         mine = {"rank": None, "value": str(round(score)), "predictions": count,

@@ -8,6 +8,7 @@ app_name = "api"
 
 urlpatterns = [
     path("social", social.social, name="social"),
+    path("social/requests/seen", social.requests_seen, name="social_requests_seen"),
     path("social/people/<int:pk>/bets", social.active_bets, name="social_active_bets"),
     path("social/people/<int:pk>", social.person, name="social_person"),
     path("social/markets/<int:pk>/votes", social.votes, name="social_votes"),

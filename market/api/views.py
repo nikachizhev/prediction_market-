@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Count, F, Q
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 from django.http.response import HttpResponseBase
@@ -18,7 +18,7 @@ from django.views.decorators.csrf import csrf_exempt
 from .. import chats, services
 from ..access import visible_questions
 from ..miniapp_auth import api_view
-from ..models import Challenge, FeedDismissal, Group, LedgerEntry, MarketComplaint, MarketSubscription, Position, Question, Trade, Trader
+from ..models import Challenge, FeedDismissal, Friendship, Group, LedgerEntry, MarketComplaint, MarketSubscription, Position, Question, Trade, Trader
 from ..services import MarketError
 from . import serializers as s
 from ..evidence import evidence_response
@@ -100,7 +100,7 @@ def side_of(value) -> str:
 def feed_markets(trader: Trader):
     """Markets the Mini App lists: visible, top-level LMSR, not hidden by complaints.
 
-    Closed chats' markets stay inside their chat (spec E8.3): never in the feed, search or similar.
+    Default feeds and similar markets exclude private chats. «Новые» checks access separately.
     """
     return (visible_questions(trader).filter(kind=Question.Kind.LMSR, hidden_at__isnull=True, parent__isnull=True)
             .exclude(group__kind="chat").select_related("group"))
@@ -234,13 +234,12 @@ def markets(request):
     from ..recommendations import exclude_dismissed, recommended, reason
     sort = request.GET.get("sort", "hot")
     accepting = Q(status=Question.Status.OPEN) & (Q(deadline=None) | Q(deadline__gt=now))
-    if sort == "archive":
+    if sort in ("archive", "new"):
         qs = visible_questions(trader).filter(
             kind=Question.Kind.LMSR, parent=None, hidden_at=None,
-        ).exclude(accepting).select_related("group")
-        groups = chats.chats_of(trader).filter(pk__in=qs.values("group_id"))
-        allowed = [g.pk for g in groups if chats.check_member(trader, g, require_fresh=True)]
-        qs = qs.filter(~Q(group__kind="chat") | Q(group_id__in=allowed))
+        ).select_related("group")
+        if sort == "archive":
+            qs = qs.exclude(accepting)
     elif sort == "friends":
         from .social import friend_markets
         qs = friend_markets(trader)
@@ -254,6 +253,10 @@ def markets(request):
     query = request.GET.get("q", "").strip()
     if query:
         qs = qs.filter(title__icontains=query)
+    if sort in ("archive", "new"):
+        groups = chats.chats_of(trader).filter(pk__in=qs.values("group_id"))
+        allowed = [g.pk for g in groups if chats.check_member(trader, g, require_fresh=True)]
+        qs = qs.filter(~Q(group__kind="chat") | Q(group_id__in=allowed))
     if sort == "archive":
         qs = qs.order_by(Coalesce("deadline", "resolved_at", "created_at").desc(), "-id")
     elif sort == "friends":
@@ -665,7 +668,13 @@ def trader_profile(request, pk: int):
     trader = participants().filter(pk=pk).first()
     if trader is None:
         return JsonResponse({"error": "Профиль не найден."}, status=404)
-    return {"id": trader.pk, "display_name": trader.display_name, "photo_url": trader.photo_url or None,
+    # Only profile opens count, not social refreshes or subscription changes.
+    first, second = sorted((request.trader.pk, trader.pk))
+    field = "views_by_first" if first == request.trader.pk else "views_by_second"
+    Friendship.objects.filter(first_id=first, second_id=second, accepted=True).update(**{field: F(field) + 1})
+    from ..friends import hidden_avatars
+    photo = None if trader.pk in hidden_avatars(request.trader) else trader.photo_url or None
+    return {"id": trader.pk, "display_name": trader.display_name, "photo_url": photo,
             "frame": frame(trader), "badges": s.badges(trader, own=False)}
 
 

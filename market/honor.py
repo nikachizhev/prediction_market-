@@ -124,8 +124,10 @@ def frame(trader: Trader | None, now: datetime | None = None) -> str | None:
 def board(me: Trader | None, now: datetime | None = None) -> dict:
     """The «Топ-3 прошлой недели» block: `places` is empty until the snapshot is made (or nobody qualified)."""
     week = current_week(now)
+    from .friends import hidden_avatars
+    hidden_photos = hidden_avatars(me)
     places = WeeklyTop.objects.filter(week_start=week).select_related("trader").order_by("place")
     return {"week_start": week.isoformat(), "places": [
-        {"place": top.place, "display_name": top.trader.display_name, "photo_url": top.trader.photo_url or None,
+        {"place": top.place, "display_name": top.trader.display_name, "photo_url": None if top.trader_id in hidden_photos else top.trader.photo_url or None,
          "profit": f"{top.profit.quantize(CENT):.2f}", "is_me": me is not None and top.trader_id == me.pk}
         for top in places]}

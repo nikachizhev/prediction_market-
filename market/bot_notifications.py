@@ -59,7 +59,7 @@ BROADCAST_FLUSH_SECONDS = 40
 # Filters of the «Уведомления» screen. Everything else (creator events, outcome asks, groups) is «Мои рынки».
 LEASE = timedelta(minutes=5)
 PAY_KINDS = ("results", "referral", "daily", "insurance", "market_result")
-MARKETS_KINDS = ("moves", "closing", "market_change", "market_invite", "author_market")
+MARKETS_KINDS = ("moves", "closing", "market_change", "market_invite", "author_market", "friend_market")
 
 
 def group_of(kind: str) -> str:
@@ -211,7 +211,10 @@ def author_market(question):
     if (not question.creator_id or question.parent_id or question.group_id or question.hidden_at
             or question.kind != Question.Kind.LMSR or not question.accepting_entries):
         return
-    followers = Trader.objects.filter(author_subscriptions__author_id=question.creator_id).exclude(user__is_active=False)
+    from .models import ContactRestriction
+    denied = ContactRestriction.objects.filter(owner_id=question.creator_id, allow_markets=False).values("target_id")
+    followers = Trader.objects.filter(author_subscriptions__author_id=question.creator_id).exclude(
+        user__is_active=False).exclude(pk__in=denied)
     for follower in followers.iterator():
         enqueue(follower, "author_market", f"author:{question.pk}:{follower.pk}",
                 f"Новый рынок · {question.creator.display_name}", f"«{question.title}»",
@@ -219,6 +222,11 @@ def author_market(question):
 
 
 def _friend_message_allowed(message):
+    if message.kind in ("author_market", "friend_market") and message.question:
+        creator = message.question.creator_id
+        if (message.kind == "author_market" or message.key.startswith(f"friends:{creator}:")) and (
+                message.trader.restricted_by.filter(owner_id=creator, allow_markets=False).exists()):
+            return False
     if message.kind == "author_market":
         q = message.question
         return bool(q and q.accepting_entries and not q.group_id and not q.hidden_at
@@ -228,7 +236,9 @@ def _friend_message_allowed(message):
     from .friends import accepted_ids
     sender = int(message.key.split(":")[1])
     return (message.question is not None and message.question.group_id is None
-            and sender in accepted_ids(message.trader))
+            and not message.question.hidden_at and message.question.accepting_entries
+            and sender in accepted_ids(message.trader)
+            and message.trader.author_subscriptions.filter(author_id=sender).exists())
 
 
 def flush(now: datetime | None = None) -> dict:
