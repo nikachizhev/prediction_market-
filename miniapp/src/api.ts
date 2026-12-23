@@ -360,8 +360,8 @@ export interface Notice {
   at: string;
   read: boolean;
   market: { id: number; title: string } | null;
-  /** Market actions open the receipt for personal results and the market otherwise. */
-  action: 'resolve' | 'market' | null;
+  /** Also accept explicit receipt actions from the previous API during a rolling update. */
+  action: 'resolve' | 'market' | 'receipt' | null;
 }
 
 export interface NoticesResponse {
