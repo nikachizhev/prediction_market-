@@ -667,7 +667,10 @@ def trader_profile(request, pk: int):
     """
     from ..honor import frame
     from ..rating import participants
-    trader = participants().filter(pk=pk).first()
+    # A new web account can send a friend request before it qualifies for the rating.
+    trader = Trader.objects.filter(pk=pk).exclude(user__is_active=False).filter(
+        Q(user__is_active=True) | Q(pk__in=participants())
+    ).first()
     if trader is None:
         return JsonResponse({"error": "Профиль не найден."}, status=404)
     # Only profile opens count, not social refreshes or subscription changes.

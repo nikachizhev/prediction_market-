@@ -484,3 +484,33 @@ def test_separate_friends_and_requests(anya, boris):
     requests = anya.get("social", list="requests")[1]
     assert {row["id"]: row["state"] for row in requests["people"]} == {incoming.pk: "received", outgoing.pk: "sent"}
     assert requests["unread_requests"] == [pair.pk]
+
+
+def test_web_friend_request_is_visible_and_can_be_accepted(boris, client, django_user_model):
+    user = django_user_model.objects.create_user(username="web")
+    sender = Trader.objects.create(user=user, pseudonym="Web")
+    recipient = trader(1002)
+    client.force_login(user)
+    response = client.post(f"/api/social/people/{recipient.pk}", {"action": "request"},
+                           content_type="application/json", headers={"X-Market-Client": "web"})
+    assert response.status_code == 200 and response.json()["state"] == "sent"
+    incoming = boris.get("social", list="requests")[1]
+    assert [(p["id"], p["state"]) for p in incoming["people"]] == [(sender.pk, "received")]
+    assert incoming["unread_requests"]
+    assert boris.post(f"social/people/{sender.pk}", {"action": "accept"})[1]["state"] == "friends"
+    assert [p["id"] for p in boris.get("social", list="friends")[1]["people"]] == [sender.pk]
+
+
+@pytest.mark.parametrize("linked", [False, True])
+def test_inactive_accounts_are_excluded_from_social(boris, django_user_model, linked):
+    user = django_user_model.objects.create_user(username="inactive", is_active=False)
+    inactive = Trader.objects.create(user=user, telegram_chat_id=1234 if linked else None)
+    assert boris.get(f"social/people/{inactive.pk}")[0] == 404
+    assert boris.get(f"traders/{inactive.pk}")[0] == 404
+
+
+def test_new_web_profile_opens_by_game_id_before_first_trade(boris, django_user_model):
+    user = django_user_model.objects.create_user(username="newcomer")
+    newcomer = Trader.objects.create(user=user, pseudonym="Newcomer")
+    assert boris.get(f"traders/{newcomer.pk}")[0] == 200
+    assert boris.post(f"social/people/{newcomer.pk}", {"action": "request"})[1]["state"] == "sent"
