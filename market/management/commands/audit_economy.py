@@ -4,8 +4,9 @@ from decimal import Decimal
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, transaction
+from django.db.migrations.recorder import MigrationRecorder
 
-from market.models import LedgerEntry, Position, Trade, Trader
+from market.models import LedgerEntry, Payout, Position, Question, Trade, Trader
 
 
 class Audit:
@@ -83,6 +84,85 @@ class Audit:
         for trader_id, question_id in holdings:
             self.mismatch("missing_position", f"trader={trader_id} question={question_id}", 1, 0)
 
+    def trade_ledger(self, journal_since):
+        amounts = defaultdict(list)
+        entries = LedgerEntry.objects.filter(kind__in=(LedgerEntry.Kind.BUY, LedgerEntry.Kind.SELL))
+        rows = entries.order_by("-pk").values_list("pk", "trader_id", "question_id", "kind", "amount")
+        for pk, trader_id, question_id, kind, amount in rows.iterator():
+            if question_id is None:
+                self.skipped["trade_ledger_deleted_market"] += 1
+                continue
+            amounts[trader_id, question_id, kind, amount].append(pk)
+
+        # Match current trades first. Old trades may legitimately have no journal entry.
+        trades = Trade.objects.order_by("-created_at", "-pk").values_list(
+            "pk", "trader_id", "question_id", "shares", "cost", "created_at",
+        )
+        for pk, trader_id, question_id, shares, cost, created_at in trades.iterator():
+            kind = LedgerEntry.Kind.BUY if shares > 0 else LedgerEntry.Kind.SELL
+            key = (trader_id, question_id, kind, -cost)
+            matches = amounts.get(key)
+            if matches:
+                self.checked["trade_ledger"] += 1
+                matches.pop()
+                if not matches:
+                    del amounts[key]
+            elif journal_since and created_at < journal_since:
+                self.skipped["trade_ledger_legacy"] += 1
+            else:
+                self.checked["trade_ledger"] += 1
+                self.mismatch("trade_ledger", f"trade={pk} trader={trader_id} question={question_id}",
+                              f"{kind} с суммой {-cost}", "записи нет")
+
+        for (trader_id, question_id, kind, amount), ids in amounts.items():
+            self.checked["trade_ledger"] += len(ids)
+            self.mismatch("missing_trade", f"ledger={ids} trader={trader_id} question={question_id}",
+                          f"сделка для {kind} с суммой {amount}", "сделки нет")
+
+    def payouts(self, journal_since):
+        credits = defaultdict(list)
+        entries = LedgerEntry.objects.filter(kind__in=(LedgerEntry.Kind.PAYOUT, LedgerEntry.Kind.REFUND))
+        rows = entries.order_by("pk").values_list("pk", "trader_id", "question_id", "kind", "amount")
+        for pk, trader_id, question_id, kind, amount in rows.iterator():
+            if question_id is None:
+                # The ledger survives deletion of a market, whereas its Payout rows cascade.
+                self.skipped["payout_ledger_deleted_market"] += 1
+                continue
+            credits[trader_id, question_id, kind].append((pk, amount))
+
+        seen = {}
+        rows = Payout.objects.order_by("pk").values_list(
+            "pk", "trader_id", "question_id", "kind", "amount", "question__status", "question__resolved_at",
+        )
+        expected_status = {Payout.Kind.PAYOUT: Question.Status.RESOLVED, Payout.Kind.REFUND: Question.Status.ANNULLED}
+        for pk, trader_id, question_id, kind, amount, status, resolved_at in rows.iterator():
+            self.checked["payouts"] += 1
+            pair = (trader_id, question_id)
+            record = f"payout={pk} trader={trader_id} question={question_id}"
+            if pair in seen:
+                self.mismatch("duplicate_payout", record, "одна выплата на рынок или вариант", f"payout={seen[pair]}, {pk}")
+            seen[pair] = pk
+            if amount <= 0:
+                self.mismatch("payout_amount", record, "> 0", amount)
+            self.compare("payout_status", record, expected_status.get(kind), status)
+
+            matching = credits.pop((*pair, kind), [])
+            if not matching and (resolved_at is None or journal_since and resolved_at < journal_since):
+                self.skipped["payout_ledger_legacy"] += 1
+                continue
+            self.checked["payout_ledger"] += 1
+            ledger_ids = [entry_id for entry_id, _ in matching]
+            self.compare("payout_ledger_count", record, 1, len(matching))
+            if matching:
+                self.compare("payout_ledger_amount", f"{record} ledger={ledger_ids}",
+                             amount, sum(value for _, value in matching))
+
+        for (trader_id, question_id, kind), matching in credits.items():
+            ledger_ids = [entry_id for entry_id, _ in matching]
+            self.checked["payout_ledger"] += 1
+            self.mismatch("missing_payout", f"ledger={ledger_ids} trader={trader_id} question={question_id} kind={kind}",
+                          1, 0)
+
     def report(self):
         for label, counts in (("Проверено", self.checked), ("Пропущено", self.skipped),
                               ("Расхождения", self.errors)):
@@ -102,8 +182,13 @@ class Command(BaseCommand):
                 # All tables must reflect the same committed moment while trading continues.
                 with connection.cursor() as cursor:
                     cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            journal_since = MigrationRecorder(connection).migration_qs.filter(
+                app="market", name="0015_miniapp_core",
+            ).values_list("applied", flat=True).first()
             audit.balances()
             audit.positions()
+            audit.trade_ledger(journal_since)
+            audit.payouts(journal_since)
         audit.report()
         if audit.errors:
             raise CommandError("Обнаружены расхождения в экономике.", returncode=1)
