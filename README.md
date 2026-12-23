@@ -48,7 +48,7 @@ Mini App и бот, в которых друзья, учебные группы 
 
 ## Демо
 
-**Создание рынка в Telegram Mini App.** [Посмотреть запись (MP4)](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view?usp=drivesdk).
+**Создание рынка в Telegram Mini App.** [Посмотреть запись (MP4)](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view).
 
 **[Прогнозы по новостям](docs/prediction-news.md).** После установки зависимостей запустите `.venv/bin/python scripts/preview_news.py` и откройте [локальную ленту](http://127.0.0.1:8173/app/news). Прогнозы и баланс тестовые. Telegram и ключ ИИ не нужны.
 
