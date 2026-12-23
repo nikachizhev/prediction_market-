@@ -394,6 +394,7 @@ def test_chat_markets_in_new_only_for_members(anya, boris, vera):
     title = "Закроет ли больше половины потока сессию без троек?"
     in_chat = chat_market(group, BORIS, title=title)
     public = market_by(BORIS, title="Выпадет ли снег до декабря?")
+    assert boris.get("markets", sort="new")[1]["total"] == 0
     new = anya.get("markets", sort="new")[1]
     assert ids(new["items"]) == [public.pk, in_chat.pk] and new["total"] == 2
     assert new["items"][1]["chat"]["code"] == group.code

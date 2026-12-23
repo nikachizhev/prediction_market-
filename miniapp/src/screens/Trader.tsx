@@ -84,8 +84,9 @@ export function TraderScreen() {
   const badges = Array.isArray(data.badges) ? earnedBadges(data.badges) : null;
   return (
     <div className="screen profile">
-      <Person key={data.id} trader={data} />
-      {badges && <BadgesCard badges={badges} mine={false} />}
+      <Person key={data.id} trader={data}>
+        {badges && <BadgesCard badges={badges} mine={false} />}
+      </Person>
     </div>
   );
 }

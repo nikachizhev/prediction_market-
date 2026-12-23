@@ -245,6 +245,8 @@ def markets(request):
         qs = friend_markets(trader)
     else:
         qs = feed_markets(trader)
+    if sort in ("recommended", "new"):
+        qs = qs.exclude(creator=trader)
     if sort != "archive":
         qs = exclude_dismissed(qs, trader).filter(accepting)
     category = request.GET.get("category", "")

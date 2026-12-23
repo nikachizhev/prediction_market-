@@ -58,7 +58,8 @@ def test_bought_and_skewed_markets_go_lower_but_remain_visible(viewer, sign):
     assert set(ids(viewer, sort="hot")) == {fresh.pk, skewed.pk, previous.pk}
 
 
-def test_recommendations_rank_own_markets_last_and_exclude_closed(viewer):
+@pytest.mark.parametrize("sort", ["recommended", "new"])
+def test_feed_excludes_own_and_closed_markets(viewer, sort):
     trader = Trader.objects.get(telegram_chat_id=9001)
     open_market = make_market("Open")
     own = make_market("Own", creator=trader)
@@ -66,7 +67,9 @@ def test_recommendations_rank_own_markets_last_and_exclude_closed(viewer):
     expired = make_market("Expired")
     expired.deadline = timezone.now()-timedelta(seconds=1)
     expired.save()
-    assert ids(viewer, sort="recommended") == [open_market.pk, own.pk]
+    assert ids(viewer, sort=sort) == [open_market.pk]
+    assert viewer.get("markets", sort=sort, q="Own")[1]["total"] == 0
+    assert own.pk in ids(viewer, sort="hot")
 
 
 def test_archive_partition_before_pagination(viewer):

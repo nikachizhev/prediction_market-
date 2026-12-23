@@ -353,7 +353,7 @@ def test_request_indicator_only_clears_displayed_incoming_requests(anya, boris):
     anya.post(target, {"action": "request"})
     def preview(client):
         return client.get("social", preview=1)[1]
-    assert preview(boris) == {"people": [], "friend_count": 0, "has_new_requests": True}
+    assert preview(boris) == {"people": [], "friend_count": 0, "has_new_requests": True, "blocked": []}
     assert not preview(anya)["has_new_requests"]
     ids = boris.get("social")[1]["unread_requests"]
     assert ids == [Friendship.objects.get().pk]
@@ -468,3 +468,19 @@ def test_block_pending_request_and_nonfriend_notifications(anya, boris):
     assert not boris.post(aa, {"action": "unblock"})[1]["restricted"]
     assert boris.post(aa, {"action": "subscribe"})[1]["subscribed"]
     assert anya.post(f"social/markets/{team_market().pk}", {"broadcast": True})[1]["delivered"] == 0
+
+
+def test_separate_friends_and_requests(anya, boris):
+    connect(anya, boris)
+    a, b = trader(1001), trader(1002)
+    incoming = Trader.objects.create(telegram_chat_id=12301, pseudonym="In")
+    outgoing = Trader.objects.create(telegram_chat_id=12302, pseudonym="Out")
+    pair = Friendship.objects.create(first=a, second=incoming, requested_by=incoming)
+    Friendship.objects.create(first=a, second=outgoing, requested_by=a)
+    friends = anya.get("social", list="friends")[1]
+    assert [row["id"] for row in friends["people"]] == [b.pk]
+    assert "unread_requests" not in friends
+    assert anya.get("social", preview=1)[1]["has_new_requests"]
+    requests = anya.get("social", list="requests")[1]
+    assert {row["id"]: row["state"] for row in requests["people"]} == {incoming.pk: "received", outgoing.pk: "sent"}
+    assert requests["unread_requests"] == [pair.pk]
