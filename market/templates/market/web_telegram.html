@@ -1,0 +1,22 @@
+{% extends "market/web_base.html" %}
+{% block content %}
+<h1>{% if account %}Мой аккаунт{% else %}Вход через Telegram{% endif %}</h1>
+{% if linked %}
+  <p>✓ Telegram привязан. Вход через бота доступен.</p>
+{% elif bot %}
+  {% if account %}<p>Привязать можно Telegram без другого профиля в Чутье. Если вы уже играли в Mini App, выйдите и войдите через Telegram.</p>{% endif %}
+  <p>Откройте бота, нажмите «Старт» и скопируйте код из личного сообщения. Он действует 5 минут.</p>
+  <a class="secondary" href="{{ bot }}" target="_blank" rel="noopener noreferrer">Получить код в Telegram ↗</a>
+  <form method="post">
+    {% csrf_token %}
+    {% if error %}<div role="alert">{{ error }}</div>{% endif %}
+    <label for="code">Одноразовый код</label>
+    <input id="code" name="code" required autocomplete="one-time-code" autocapitalize="off" spellcheck="false" maxlength="32">
+    <button>{% if account %}Привязать Telegram{% else %}Войти{% endif %}</button>
+  </form>
+{% else %}<p>Бот пока не настроен. Вход по логину и паролю доступен.</p>{% endif %}
+{% if account %}
+  <p><a href="/web/profile">Вернуться в профиль</a></p>
+  <form method="post" action="{% url 'web_logout' %}">{% csrf_token %}<button>Выйти из аккаунта</button></form>
+{% else %}<p><a href="{% url 'web_login' %}">Войти по паролю</a></p>{% endif %}
+{% endblock %}

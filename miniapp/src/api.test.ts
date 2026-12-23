@@ -200,3 +200,14 @@ describe('market evidence', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 });
+
+it.each(['/web', '/web/', '/web/market/1'])('loads the feed using the browser session on %s', async pathname => {
+  vi.stubGlobal('window', { location: { pathname } });
+  vi.stubGlobal('document', { cookie: 'csrftoken=demo' });
+  const fetch = mockFetch(200, { items: [], next_page: null });
+  await api.markets();
+  expect(fetch.mock.calls[0][1]?.headers).toMatchObject({
+    'X-Market-Client': 'web',
+    'X-CSRFToken': 'demo',
+  });
+});

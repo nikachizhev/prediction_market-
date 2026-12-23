@@ -1,3 +1,4 @@
+import { isWebsitePath } from '../website';
 import { FriendLink } from "./Social";
 // Profile screen from docs/mockups/Profile.dc.html.
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react';
@@ -105,6 +106,9 @@ export function ProfileScreen() {
         </div>
         <NotificationBell />
       </header>
+      {isWebsitePath(window.location.pathname) && (
+        <a className="button-secondary" href="/web/account/">Аккаунт · Telegram и выход</a>
+      )}
       <FriendLink />
 
       {state === 'error' && (

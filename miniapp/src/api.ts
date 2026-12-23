@@ -1,3 +1,4 @@
+import { isWebsitePath } from './website';
 // Client for the Mini App JSON API (contract: docs/api.md).
 import { tg } from './telegram';
 
@@ -679,7 +680,7 @@ export async function request<T>(method: string, path: string, body?: unknown, s
   // The header lets API calls pass ngrok's free-tier browser warning during development; others ignore it.
   const headers: Record<string, string> = { Accept: 'application/json', 'ngrok-skip-browser-warning': '1' };
   const initData = tg.initData;
-  if (typeof window !== 'undefined' && window.location.pathname.startsWith('/web/')) {
+  if (typeof window !== 'undefined' && isWebsitePath(window.location.pathname)) {
     headers['X-Market-Client'] = 'web';
     const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/)?.[1];
     if (csrf) headers['X-CSRFToken'] = csrf;
