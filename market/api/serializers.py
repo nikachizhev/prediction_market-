@@ -14,6 +14,7 @@ from ..bot_notifications import group_of, notify_settings, quiet_mode
 from ..honor import frame as honor_frame
 from ..models import CATEGORIES, LedgerEntry, MarketSubscription, Position, Question, Trade, Trader
 from ..notifications import visible_notifications
+from ..settlement import Statement, statement
 
 CENT = Decimal("0.01")
 
@@ -119,6 +120,8 @@ def badges(trader: Trader, *, own: bool = True) -> list[dict]:
 def notice(item) -> dict:
     """One row of the «Уведомления» screen."""
     action = "resolve" if item.kind == "resolve" else ("market" if item.question_id else None)
+    if item.kind == "resolve" and item.question_id and item.key == f"proposer-result:{item.question_id}":
+        action = "receipt"
     return {
         "id": item.pk, "kind": item.kind, "group": group_of(item.kind),
         "title": item.title, "text": item.text, "at": iso(item.created_at), "read": item.read_at is not None,
@@ -327,11 +330,6 @@ def _submarket_detail(sub: Question, trader: Trader, *, now: datetime) -> dict:
     return data
 
 
-def _can_brag(question: Question, trader: Trader) -> bool:
-    from ..share import can_brag
-    return can_brag(trader, question)
-
-
 RECEIPT_LINES = (
     (LedgerEntry.Kind.BUY, "Покупки с комиссиями"),
     (LedgerEntry.Kind.SELL, "Выручка от продаж"),
@@ -348,15 +346,15 @@ RECEIPT_LINES = (
 )
 
 
-def settlement_receipt(question: Question, trader: Trader, submarkets: list[Question]) -> dict | None:
+def _market_statement(question: Question, trader: Trader, submarkets: list[Question]) -> Statement:
     if question.status not in (Question.Status.RESOLVED, Question.Status.ANNULLED):
-        return None
+        return Statement({}, {})
     ids = [question.pk, *(sub.pk for sub in submarkets if sub.group_id == question.group_id)]
-    amounts = dict(
-        LedgerEntry.objects.filter(question_id__in=ids, trader=trader,
-                                   kind__in=[kind for kind, _ in RECEIPT_LINES])
-        .order_by().values("kind").annotate(total=Sum("amount")).values_list("kind", "total")
-    )
+    return statement(trader, ids, [kind for kind, _ in RECEIPT_LINES])
+
+
+def settlement_receipt(question: Question, report: Statement) -> dict | None:
+    amounts = report.amounts.copy()
     if not amounts:
         return None
     if LedgerEntry.Kind.BUY in amounts:
@@ -372,6 +370,7 @@ def settlement_receipt(question: Question, trader: Trader, submarkets: list[Ques
 
 def detail(question: Question, trader: Trader) -> dict:
     from .. import services
+    from ..share import can_brag
     now = timezone.now()
     data = card(question, starred=starred_ids(trader), now=now,
                 my_side=my_sides(trader, [question.pk]).get(question.pk), trader=trader)
@@ -379,6 +378,8 @@ def detail(question: Question, trader: Trader) -> dict:
     block = trade_block(question, trader)
     is_creator = question.creator_id == trader.pk
     trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
+    submarkets = list(question.submarkets.all().order_by("id"))
+    report = _market_statement(question, trader, submarkets)
     data.update({
         "criteria": question.resolution_criteria, "resolves_at": iso(question.resolves_at),
         "author": author(question.creator, trader),
@@ -395,12 +396,11 @@ def detail(question: Question, trader: Trader) -> dict:
         "top_moves": top_moves(question),
         "notify_level": notify_levels.level(trader, question),
         # Only about me: whether my own win can be shared (spec E12.5); nobody else's side shows here.
-        "can_brag": _can_brag(question, trader),
+        "can_brag": can_brag(trader, question, result=report.trading_result),
+        "settlement_receipt": settlement_receipt(question, report),
     })
     if is_creator and question.ai_check:
         data["ai_check"], data["ai_source"] = True, question.ai_source
-    submarkets = list(question.submarkets.all().order_by("id"))
-    data["settlement_receipt"] = settlement_receipt(question, trader, submarkets)
     if submarkets:
         data["submarkets"] = [_submarket_detail(s, trader, now=now) for s in submarkets]
     return data

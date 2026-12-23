@@ -22,8 +22,9 @@ from django.utils import timezone
 
 from . import charts, telegram
 from .access import visible_questions
-from .models import Challenge, Group, LedgerEntry, Question, Trade, Trader
+from .models import Challenge, Group, Question, Trade, Trader
 from .services import CENT
+from .settlement import statement
 
 log = logging.getLogger(__name__)
 
@@ -213,7 +214,6 @@ def handle_inline_query(inline_query: dict) -> None:
 # --- «Карточка-хвастовство» (spec E12.5) ----------------------------------------------------------------
 
 BRAG_CHANCE_LIMIT = 50  # Hide the chance at or above this percentage.
-BRAG_KINDS = ("buy", "sell", "payout", "refund")
 
 
 def _family(question: Question) -> list[Question]:
@@ -223,20 +223,7 @@ def _family(question: Question) -> list[Question]:
 
 def net_result(trader: Trader, question: Question) -> Decimal:
     """Trading result including fees on all options, excluding bonds and creator rewards."""
-    from django.db.models import Count, Sum
-    personal = {"trader": trader, "question_id__in": [q.pk for q in _family(question)]}
-    rows = (LedgerEntry.objects.filter(**personal, kind__in=BRAG_KINDS).order_by()
-            .values("kind").annotate(total=Sum("amount"), count=Count("pk")))
-    amounts, counts = {}, {}
-    for row in rows:
-        amounts[row["kind"]] = row["total"].quantize(CENT)
-        counts[row["kind"]] = row["count"]
-    # Older buys may predate the journal. Never count their later sale proceeds as pure profit.
-    if "sell" in amounts:
-        trades = Trade.objects.filter(**personal).aggregate(cost=Sum("cost"), count=Count("pk"))
-        if trades["count"] > counts.get("buy", 0) + counts["sell"]:
-            return (amounts.get("payout", 0) + amounts.get("refund", 0) - trades["cost"]).quantize(CENT)
-    return sum(amounts.values(), Decimal(0))
+    return statement(trader, [q.pk for q in _family(question)]).trading_result
 
 
 def win_chance(trader: Trader, question: Question) -> float | None:
@@ -270,13 +257,13 @@ def win_chance(trader: Trader, question: Question) -> float | None:
     return float(basis_total / held_total)
 
 
-def can_brag(trader: Trader, question: Question) -> bool:
+def can_brag(trader: Trader, question: Question, *, result: Decimal | None = None) -> bool:
     """Finished with an outcome (not cancelled), not a closed chat's market, and the trader came out ahead."""
     if question.parent_id or question.status != Question.Status.RESOLVED or question.hidden_at:
         return False
     if question.group_id and question.group.kind == "chat":
         return False
-    return net_result(trader, question) > 0
+    return (result if result is not None else net_result(trader, question)) > 0
 
 
 def brag_headline(net: Decimal, chance: float | None) -> str:

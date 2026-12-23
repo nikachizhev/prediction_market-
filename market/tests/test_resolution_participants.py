@@ -11,7 +11,7 @@ from django.db import close_old_connections, connection
 from django.utils import timezone
 
 from market import chat_disputes, chats, demo_telegram, disputes_bot, resolution, services
-from market.api.serializers import author
+from market.api.serializers import author, notice
 from market.models import (BotJob, BotMessage, Dispute, Group, GroupMembership, LedgerEntry, Notification, Payout,
                            Question, Trade, Trader)
 from market.services import MarketError
@@ -588,6 +588,8 @@ def test_worker_settles_a_participants_outcome_and_tells_them(people, proposed):
     assert ledger(anya, LedgerEntry.Kind.PROPOSAL_BOND_REFUND) == [BOND]  # exactly once
     message = BotMessage.objects.get(key=f"proposer-result:{proposed.pk}")
     assert message.kind == "resolve" and message.trader_id == anya.pk  # a resolution step: never muted
+    inbox = Notification.objects.get(key=message.key, recipient=anya)
+    assert notice(inbox)["action"] == "receipt"
     assert "Твой итог встал" in message.text and "Залог +20" in message.text and "доля комиссии" in message.text
 
 

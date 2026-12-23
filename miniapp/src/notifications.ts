@@ -68,9 +68,10 @@ export function noticeAction(n: Pick<Notice, 'kind' | 'action' | 'market'>): Not
   if (!n.market) return null;
   const path = `/market/${n.market.id}`;
   if (n.action === 'resolve') return { label: 'Указать итог в боте', strong: true, path };
-  if (n.action !== 'market') return null;
-  if (n.kind === 'results') return { label: 'Посмотреть расчёт', strong: false, path: `${path}?receipt=1` };
-  return { label: 'Открыть рынок', strong: false, path };
+  if (n.action === 'receipt' || (n.action === 'market' && n.kind === 'results')) {
+    return { label: 'Посмотреть расчёт', strong: false, path: `${path}?receipt=1` };
+  }
+  return n.action === 'market' ? { label: 'Открыть рынок', strong: false, path } : null;
 }
 
 /** Text of the bell badge: nothing at zero, "99+" above 99. */
