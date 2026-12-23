@@ -15,6 +15,7 @@ import {
   runOptimisticBuy,
   splitPercents,
   tradeBlockReason,
+  updateFeedCard,
   withNetworkRetry,
 } from './trade';
 
@@ -123,6 +124,20 @@ describe('optimistic card update', () => {
     const merged = mergeMarket(card({ prob: 0.7 }), server);
     expect(merged).toMatchObject({ prob: 0.69, change_24h: 14, participants: 357, volume: '8950.00' });
     expect(merged).not.toHaveProperty('criteria');
+  });
+
+  it('keeps the confirmed option and sibling intact while previewing a quote', () => {
+    const option = { ...card({ id: 2 }), label: 'A' };
+    const sibling = { ...card({ id: 3 }), label: 'B' };
+    const feed = [card({ submarkets: [option, sibling] }), card({ id: 4 })];
+    const preview = updateFeedCard(feed, 2, (item) => applyProbability(item, 0.7));
+    expect(preview[0].submarkets![0].prob).toBe(0.7);
+    expect(preview[0].submarkets![1]).toBe(sibling);
+    expect(preview[1]).toBe(feed[1]);
+    expect(feed[0].submarkets![0].prob).toBe(0.64);
+    const server = detail({ id: 2, prob: 0.68, change_24h: 13 });
+    const confirmed = updateFeedCard(feed, 2, (item) => mergeMarket(item, server));
+    expect(confirmed[0].submarkets![0]).toMatchObject({ label: 'A', prob: 0.68, change_24h: 13 });
   });
 
   it('replaces only the matching card', () => {

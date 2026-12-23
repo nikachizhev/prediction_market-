@@ -13,7 +13,7 @@ import { CardSkeleton } from '../components/Skeleton';
 import { useTradeSheet } from '../components/TradeSheet';
 import { useSession } from '../session';
 import { tg } from '../telegram';
-import { applyProbability, mergeMarket, replaceCard } from '../trade';
+import { applyProbability, mergeMarket, updateFeedCard } from '../trade';
 import '../recommendations.css';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -48,7 +48,6 @@ export function FeedScreen() {
   const [positions, setPositions] = useState<Record<number, Position>>({});
 
   const generation = useRef(0);
-  const snapshots = useRef(new Map<number, MarketCard>());
   const sentinel = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -132,39 +131,32 @@ export function FeedScreen() {
     return () => observer.disconnect();
   }, [loadMore, nextPage, moreFailed]);
 
+  // Keep quotes separate from server data so a refusal also restores nested options.
+  const [previews, setPreviews] = useState(new Map<number, number>());
+  const visibleItems = useMemo(() => {
+    let cards = items;
+    for (const [id, prob] of previews) {
+      cards = updateFeedCard(cards, id, (card) => applyProbability(card, prob));
+    }
+    return cards;
+  }, [items, previews]);
+
+  const clearPreview = (id: number) => setPreviews((prev) => {
+    if (!prev.has(id)) return prev;
+    const next = new Map(prev);
+    next.delete(id);
+    return next;
+  });
+
   const { open, sheet, pendingId } = useTradeSheet({
-    onOptimistic: (id, prob) =>
-      setItems((prev) => {
-        const card = prev.find((m) => m.id === id);
-        if (card) {
-          if (!snapshots.current.has(id)) snapshots.current.set(id, card);
-          return replaceCard(prev, applyProbability(card, prob));
-        }
-        return prev.map((m) =>
-          m.submarkets?.some((s) => s.id === id)
-            ? { ...m, submarkets: m.submarkets.map((s) => (s.id === id ? applyProbability(s, prob) : s)) }
-            : m,
-        );
-      }),
+    onOptimistic: (id, prob) => setPreviews((prev) => new Map(prev).set(id, prob)),
     onCommit: ({ market }) => {
-      snapshots.current.delete(market.id);
-      setItems((prev) => {
-        const card = prev.find((m) => m.id === market.id);
-        if (card) return replaceCard(prev, mergeMarket(card, market));
-        return prev.map((m) =>
-          m.submarkets?.some((s) => s.id === market.id)
-            ? { ...m, submarkets: m.submarkets.map((s) => (s.id === market.id ? { ...s, prob: market.prob } : s)) }
-            : m,
-        );
-      });
+      clearPreview(market.id);
+      setItems((prev) => updateFeedCard(prev, market.id, (card) => mergeMarket(card, market)));
       if (market.my_position) setPositions((prev) => ({ ...prev, [market.id]: market.my_position! }));
       if (sort === 'recommended') setAttempt((value) => value + 1);
     },
-    onRollback: (id) => {
-      const before = snapshots.current.get(id);
-      snapshots.current.delete(id);
-      if (before) setItems((prev) => replaceCard(prev, before));
-    },
+    onRollback: clearPreview,
   });
 
   const onTrade = useCallback((market: MarketCard, side: Side) => void open(market, side), [open]);
@@ -287,7 +279,7 @@ export function FeedScreen() {
         )}
 
         {state === 'ready' &&
-          items.map((m, i) => (
+          visibleItems.map((m, i) => (
             <MarketCardView
               key={m.id}
               market={m}
