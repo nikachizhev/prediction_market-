@@ -430,12 +430,114 @@ def test_settlement_receipt_uses_own_actual_balance_changes(anya, boris, client)
         "payout": market.payouts.get(trader=user).amount,
     }
     assert Decimal(receipt["total"]) == user.balance - start
+    assert receipt["hold_comparison"] == {
+        "actual": "18.25", "if_held": "35.49", "difference": "17.24", "sales_count": 1,
+    }
 
     author_receipt = boris.get(path)[1]["settlement_receipt"]
+    assert not author_receipt.get("hold_comparison")
     assert {row["kind"] for row in author_receipt["lines"]} == {"creation", "subsidy_return", "creator_fee"}
     observer = Api(client, 1003)
     observer.post("session")
     assert observer.get(path)[1]["settlement_receipt"] is None
+
+
+def test_hold_comparison_after_full_exit_is_personal_and_read_only(anya, boris, client):
+    market = market_by(1002)
+    path = f"markets/{market.pk}"
+    seller = trader(1001)
+    other = Api(client, 1003)
+    other.post("session")
+    purchase = services.buy(seller, market, "yes", 50)
+    services.buy(trader(1003), market, "yes", 100)
+    services.sell(seller, market, "yes", purchase.shares)
+    services.resolve(market, "no")
+
+    before = (trader(1001).balance, seller.ledger.count(), market.trades.count(), market.payouts.count())
+    detail = anya.get(path)[1]
+    assert detail["my_position"] is None
+    assert detail["settlement_receipt"]["hold_comparison"] == {
+        "actual": "14.54", "if_held": "-50.00", "difference": "-64.54", "sales_count": 1,
+    }
+    assert anya.get(path)[1]["settlement_receipt"] == detail["settlement_receipt"]
+    assert not other.get(path)[1]["settlement_receipt"].get("hold_comparison")
+    assert before == (trader(1001).balance, seller.ledger.count(), market.trades.count(), market.payouts.count())
+
+
+@pytest.mark.parametrize("damage", ["missing_trade", "missing_entry", "wrong_payout", "wrong_shares"])
+def test_incomplete_history_hides_only_comparison(anya, boris, damage):
+    market = market_by(1002)
+    player = trader(1001)
+    bought = services.buy(player, market, "yes", 50)
+    sale = services.sell(player, market, "yes", bought.shares / 2)
+    services.resolve(market, "yes")
+    path = f"markets/{market.pk}"
+    assert anya.get(path)[1]["settlement_receipt"].get("hold_comparison")
+    if damage == "missing_trade":
+        sale.delete()
+    elif damage == "missing_entry":
+        player.ledger.filter(question=market, kind="buy").delete()
+    elif damage == "wrong_shares":
+        # The rounded final payout can agree even if the share count is wrong.
+        market.trades.filter(pk=bought.pk).update(shares=bought.shares + Decimal("0.000001"))
+    else:
+        player.ledger.filter(question=market, kind="payout").update(amount=Decimal("10.00"))
+    receipt = anya.get(path)[1]["settlement_receipt"]
+    assert receipt["lines"] and not receipt.get("hold_comparison")
+
+
+def test_hiding_a_market_from_the_feed_keeps_the_private_receipt(anya, boris):
+    market = market_by(1002)
+    player = trader(1001)
+    purchase = services.buy(player, market, "yes", 50)
+    services.sell(player, market, "yes", purchase.shares)
+    services.resolve(market, "yes")
+    path = f"markets/{market.pk}"
+    receipt = anya.get(path)[1]["settlement_receipt"]
+    assert receipt["hold_comparison"]
+    Question.objects.filter(pk=market.pk).update(hidden_at=timezone.now())
+    assert anya.get(path)[1]["settlement_receipt"] == receipt
+
+
+def test_zero_proceeds_sale_is_a_sale_in_history_and_comparison(anya, boris):
+    root = market_by(1002, options=["Первый", "Второй"])
+    player = trader(1001)
+    first, second = root.submarkets.order_by("pk")
+    services.buy(player, first, "yes", 25)
+    status, sold = anya.post(f"markets/{first.pk}/sell", {"side": "yes", "shares": "0.000001"})
+    assert status == 200 and sold["trade"]["cost"] == "0.00"
+    assert sold["market"]["trades"][0]["sell"] is True
+    assert player.events.get(name="trade").props["sell"] is True
+    services.close_betting(root)
+    services._resolve_family(root, [first, second], {first.pk: "no", second.pk: "yes"})
+    detail = anya.get(f"markets/{root.pk}")[1]
+    assert detail["submarkets"][0]["trades"][0]["sell"] is True
+    assert detail["settlement_receipt"]["hold_comparison"]["sales_count"] == 1
+    assert not anya.get(f"markets/{first.pk}")[1]["settlement_receipt"].get("hold_comparison")
+
+
+def test_only_sales_after_the_last_purchase_anywhere_in_the_market_count(anya, boris):
+    root = market_by(1002, options=["Первый", "Второй"])
+    player = trader(1001)
+    first, second = root.submarkets.order_by("pk")
+    purchase = services.buy(player, first, "yes", 50)
+    services.sell(player, first, "yes", purchase.shares)
+    services.buy(player, second, "no", 20)
+    services.close_betting(root)
+    services._resolve_family(root, [first, second], {first.pk: "yes", second.pk: "no"})
+    receipt = anya.get(f"markets/{root.pk}")[1]["settlement_receipt"]
+    assert "sell" in {line["kind"] for line in receipt["lines"]}
+    assert not receipt.get("hold_comparison")
+
+
+def test_annulled_market_never_compares_sales(anya, boris):
+    market = market_by(1002)
+    player = trader(1001)
+    purchase = services.buy(player, market, "yes", 50)
+    services.sell(player, market, "yes", purchase.shares)
+    services.annul(market)
+    receipt = anya.get(f"markets/{market.pk}")[1]["settlement_receipt"]
+    assert receipt["total"] == "0.00" and not receipt.get("hold_comparison")
 
 
 def test_annulled_multi_market_receipt_combines_options(anya, boris):
@@ -457,6 +559,7 @@ def test_losing_receipt_includes_zero_payout(anya, boris):
     receipt = anya.get(f"markets/{market.pk}")[1]["settlement_receipt"]
     assert {row["kind"]: row["amount"] for row in receipt["lines"]} == {"buy": "-20.00", "payout": "0.00"}
     assert receipt["total"] == "-20.00"
+    assert not receipt.get("hold_comparison")
 
 
 def test_private_receipt_waits_for_dispute_resolution_and_requires_membership(anya, boris):
@@ -467,7 +570,8 @@ def test_private_receipt_waits_for_dispute_resolution_and_requires_membership(an
     market = market_by(1002)
     market.group = group
     market.save(update_fields=["group"])
-    services.buy(player, market, "no", 30)
+    purchase = services.buy(player, market, "no", 30)
+    services.sell(player, market, "no", purchase.shares / 2)
     now = timezone.now() - timedelta(minutes=1)
     Question.objects.filter(pk=market.pk).update(deadline=now, resolves_at=now)
     market.refresh_from_db()
@@ -481,5 +585,7 @@ def test_private_receipt_waits_for_dispute_resolution_and_requires_membership(an
     lines = {row["kind"]: Decimal(row["amount"]) for row in receipt["lines"]}
     assert lines["dispute"] == -20 and lines["dispute_refund"] == 20
     assert lines["payout"] > 0
+    comparison = receipt["hold_comparison"]
+    assert Decimal(comparison["if_held"]) == services._floor_cent(purchase.shares) - purchase.cost
     membership.delete()
     assert anya.get(path)[0] == 404

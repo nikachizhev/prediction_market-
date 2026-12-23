@@ -224,6 +224,12 @@ export type SubmarketDetail = SubmarketCard;
 export interface SettlementReceipt {
   lines: { kind: string; label: string; amount: Money }[];
   total: Money;
+  hold_comparison?: {
+    actual: Money;
+    if_held: Money;
+    difference: Money;
+    sales_count: number;
+  } | null;
 }
 
 export interface MarketDetail extends MarketCard {

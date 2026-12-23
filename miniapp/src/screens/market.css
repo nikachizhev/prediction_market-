@@ -719,7 +719,7 @@
   padding: 0;
 }
 
-.mk-receipt summary {
+.mk-receipt > summary {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
@@ -753,18 +753,19 @@
   transform: rotate(45deg);
 }
 
-.mk-receipt[open] .mk-receipt-chevron {
+.mk-receipt[open] > summary > .mk-receipt-chevron,
+.mk-hold-comparison[open] > summary > .mk-receipt-chevron {
   transform: rotate(225deg);
   margin-bottom: -3px;
 }
 
-.mk-receipt dl {
+.mk-receipt > dl {
   margin: 0 16px;
   padding: 10px 0 14px;
   border-top: 1px solid var(--line);
 }
 
-.mk-receipt dl div {
+.mk-receipt dl > div {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
@@ -783,4 +784,62 @@
   padding-top: 10px;
   margin-top: 7px;
   font-weight: 700;
+}
+
+.mk-hold-comparison {
+  margin: 0 16px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-control);
+  background: var(--bg);
+}
+
+.mk-hold-comparison > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-radius: inherit;
+  list-style: none;
+  cursor: pointer;
+}
+
+.mk-hold-comparison .mk-receipt-chevron {
+  flex: none;
+}
+
+.mk-hold-comparison summary small {
+  font-size: 12px;
+}
+
+.mk-hold-content {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px;
+  font-size: 13px;
+}
+
+.mk-hold-content p,
+.mk-hold-content dl {
+  margin: 0;
+}
+
+.mk-hold-content dl {
+  padding: 4px 0;
+  border-block: 1px solid var(--line);
+}
+
+.mk-hold-content dl > div {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.mk-hold-content dd {
+  margin-left: auto;
+}
+
+.mk-hold-content dd,
+.mk-hold-difference {
+  font-weight: 600;
 }

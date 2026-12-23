@@ -483,7 +483,7 @@ def quote(request, pk):
 
 def trade_result(request, question, trade):
     from ..events import log_event
-    log_event(request.trader, "trade", {"market": question.pk, "side": trade.side, "sell": trade.cost < 0})
+    log_event(request.trader, "trade", {"market": question.pk, "side": trade.side, "sell": trade.shares < 0})
     # A position makes the market tracked by itself (spec E6.1) — no star: starred → «Всё»,
     # a position alone → «Только итог» (spec E6.3, phase 3d).
     request.trader.refresh_from_db()

@@ -2,7 +2,7 @@ import { MarketFriends } from "./Social";
 // Market card from docs/mockups/Market.dc.html: open / waiting / review / finished states.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, ApiError, fetchMarketEvidence, type HistoryPeriod, type MarketCard, type MarketDetail, type NotifyLevel, type SettlementReceipt, type Side, type SubmarketCard } from '../api';
+import { api, ApiError, fetchMarketEvidence, type HistoryPeriod, type MarketCard, type MarketDetail, type Money, type NotifyLevel, type SettlementReceipt, type Side, type SubmarketCard } from '../api';
 import { lineYAt } from '../chartMotion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { Avatar } from '../components/Avatar';
@@ -17,7 +17,7 @@ import { ProbabilityOrb } from '../components/ProbabilityOrb';
 import { look } from '../look';
 import { useToast } from '../components/Toast';
 import { useTradeSheet } from '../components/TradeSheet';
-import { formatCompact, formatDayMonth, formatEnds, formatMoney, formatPercent, formatSigned } from '../format';
+import { formatCompact, formatDayMonth, formatEnds, formatMoney, formatPercent, formatSigned, plural } from '../format';
 import {
   afterStar,
   authorLine,
@@ -944,7 +944,7 @@ function withOpenCard(market: MarketDetail, fresh: MarketDetail): MarketDetail {
   };
 }
 
-function Receipt({ receipt, linked }: { receipt: SettlementReceipt; linked: boolean }) {
+export function Receipt({ receipt, linked }: { receipt: SettlementReceipt; linked: boolean }) {
   const block = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -975,6 +975,53 @@ function Receipt({ receipt, linked }: { receipt: SettlementReceipt; linked: bool
           <dd className={tone}>{formatSigned(total)}</dd>
         </div>
       </dl>
+      {receipt.hold_comparison && <HoldComparison comparison={receipt.hold_comparison} />}
+    </details>
+  );
+}
+
+function comparisonAmount(value: Money, signed = true): string {
+  // Keep the exact two decimal places supplied by the API, including trailing zeros.
+  const [whole, cents = '00'] = value.replace(/^-/, '').split('.');
+  const amount = `${formatMoney(whole, 0)},${cents}`;
+  if (!signed || amount === '0,00') return amount;
+  return (value.startsWith('-') ? '−' : '+') + amount;
+}
+
+function HoldComparison({ comparison }: { comparison: NonNullable<SettlementReceipt['hold_comparison']> }) {
+  const { actual, if_held, difference, sales_count } = comparison;
+  const skipped = sales_count === 1 ? 'одну продажу' : `${sales_count} ${plural(sales_count, 'продажу', 'продажи', 'продаж')}`;
+  const delta = Number(difference);
+  const change = delta === 0
+    ? 'Результат был бы таким же.'
+    : `Было бы на ${comparisonAmount(difference, false)} ${delta > 0 ? 'больше' : 'меньше'}.`;
+
+  return (
+    <details className="mk-hold-comparison">
+      <summary>
+        <span>
+          <strong>А если бы я не продавал?</strong>
+          <small className="sub">От последней покупки до итога</small>
+        </span>
+        <span className="mk-receipt-chevron" aria-hidden="true" />
+      </summary>
+      <div className="mk-hold-content">
+        <p className="sub">Итог сделок с комиссиями, монет</p>
+        <dl>
+          <div>
+            <dt>Фактически</dt>
+            <dd>{comparisonAmount(actual)}</dd>
+          </div>
+          <div>
+            <dt>Если бы держал</dt>
+            <dd>{comparisonAmount(if_held)}</dd>
+          </div>
+        </dl>
+        <p className="mk-hold-difference">{change}</p>
+        <p className="sub">
+          Пропускаем только {skipped} после последней покупки на этом рынке. Исход остаётся тем же.
+        </p>
+      </div>
     </details>
   );
 }

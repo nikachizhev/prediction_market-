@@ -70,7 +70,11 @@ interface MarketDetail extends MarketCard {
   author: { display_name: string; photo_url: string | null; resolved: number; disputes_lost: number };
   is_creator: boolean; can_trade: boolean; trade_block: string | null;   // причина, почему ставить нельзя max_amount: Money;   // сколько можно поставить сейчас (лимит сделки, 500 на рынок, баланс)
   my_position: Position | null;
-  settlement_receipt: { lines: { kind: string; label: string; amount: Money }[]; total: Money } | null;
+  settlement_receipt: {
+    lines: { kind: string; label: string; amount: Money }[];
+    total: Money;
+    hold_comparison?: { actual: Money; if_held: Money; difference: Money; sales_count: number };
+  } | null;
   b: number;                         // глубина рынка LMSR
   trades: { side: Side; amount: Money; prob_before: number; prob_after: number; at: string; sell: boolean }[];   // анонимная лента, последние 20
   resolution: { proposed_outcome: Side | "cancel" | null; evidence_url: string | null; note: string; dispute_until: string | null; can_dispute: boolean } | null;
@@ -84,6 +88,12 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 ```
 
 Квитанция в `settlement_receipt` доступна после расчёта или отмены рынка, если у текущего пользователя есть операции по нему. Для рынка с вариантами учитываются операции по всем его вариантам. Суммы в строках подписаны, а `total` — их сумма. Покупки уже включают комиссии.
+
+Поле `hold_comparison` есть в личной квитанции завершённого рынка, если после последней покупки по любому варианту игрок продавал акции. Сравнение сохраняет все предыдущие сделки, пропускает только эти продажи и применяет окончательные исходы к оставшимся после покупки акциям. Выплата округляется вниз до сотых отдельно по каждому варианту. При отмене хотя бы одного варианта, незавершённом споре или расхождении сделок с журналом и остатками поле отсутствует.
+
+- `actual` — фактический итог сделок с комиссиями и выплатами. В отличие от `total`, залоги и вознаграждения за решение рынка в него не входят.
+- `if_held` — итог тех же сделок без последних `sales_count` продаж.
+- `difference` равно `if_held - actual`. Положительное значение означает, что при удержании результат был бы выше. Все суммы передаются строками с двумя десятичными знаками.
 
 У личного уведомления об итоге (`kind=results`, `action=market`) и окончательного решения по предложенному итогу (`action=receipt`) кнопка «Посмотреть расчёт» открывает `/market/{id}?receipt=1`. Обычное уведомление подписчика `market_result` открывает рынок без перехода к квитанции.
 
