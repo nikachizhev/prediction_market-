@@ -32,3 +32,10 @@ def test_website_session_requires_login_and_csrf(settings, tmp_path, legacy):
     response = client.post("/api/session", headers={**headers, "X-CSRFToken": token})
     assert response.status_code == 200
     assert client.get("/api/markets", headers=headers).status_code == 200
+
+
+@pytest.mark.parametrize("query", ["sort=new", "sort=archive&category=games&q=C%2B%2B+2026"])
+def test_web_redirect_preserves_feed_filters(client, query):
+    response = client.get(f"/web?{query}")
+    assert response.status_code == 302
+    assert response.url == f"/web/?{query}"
