@@ -9,7 +9,7 @@ Mini App и бот, в которых друзья, учебные группы 
 | Попробовать | бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» |
 | Демо | [Видеообзор Mini App](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view) — интерфейс, создание рынка, ставка и рейтинги |
 | Стенд | `https://2-56-179-137.sslip.io/app/` — прод. Mini App открывается внутри Telegram. При прямом входе без данных Telegram API отвечает 401 |
-| Версия для защиты | тег [`defense-v1`](https://github.com/nikachizhev/prediction_market-/tree/defense-v1). README описывает текущий `main`, для проверки версии защиты откройте README по ссылке на тег |
+| Версия для защиты | тег [`defence_v2`](https://github.com/nikachizhev/prediction_market-/tree/defence_v2) · [предыдущая версия `defense-v1`](https://github.com/nikachizhev/prediction_market-/tree/defense-v1) |
 | Проверки | [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml), [CI в GitLab Т‑Образования](https://gitlab.t-education.com/spbu-mkn/guess/-/pipelines) (открывается из сети Т‑Образования), [команды для локального повтора](#проверки) |
 
 ## Критерии защиты
@@ -20,7 +20,7 @@ Mini App и бот, в которых друзья, учебные группы 
 | 2. Архитектура | Покупка и выплата прослежены от нажатия до строки кода; где менять правило; почему LMSR | [docs/architecture.md](docs/architecture.md) | Пройти по ссылкам от [`services.buy`](market/services.py#L192) |
 | 3. Корректность | Монеты не создаются и не списываются дважды: три одинаковых запроса — одна сделка; без защиты скрипт это ловит | [evidence/repeat-purchase.txt](docs/evidence/repeat-purchase.txt), [контрольный прогон](docs/evidence/repeat-purchase-control.txt) | Запустить сервер по [«Попробовать»](#попробовать) → `scripts/repeat_purchase.py` |
 | 4. Проверяемость | Тесты Django, Mini App и Playwright; таблица «сценарий → ожидание → факт → доказательство» | [docs/test-report.md](docs/test-report.md), [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) | Команды из [«Проверки»](#проверки) |
-| 5. Поставка и эксплуатация | Запуск с нуля по README, выкатка тега с проверкой после, откат, бэкапы, типовые сбои | [Попробовать](#попробовать), [docs/operations.md](docs/operations.md) | Для проверки тега выполните `git checkout defense-v1` после клонирования и продолжите шаги из «Попробовать» |
+| 5. Поставка и эксплуатация | Запуск с нуля по README, выкатка тега с проверкой после, откат, бэкапы, типовые сбои | [Попробовать](#попробовать), [docs/operations.md](docs/operations.md) | Для проверки тега выполните `git checkout defence_v2` после клонирования и продолжите шаги из «Попробовать» |
 | 6. Доступ и данные | Какие данные, где лежат, кто читает, что уходит в ИИ; чужой приватный рынок — 404, без подписи — 401 | [docs/data.md](docs/data.md), [evidence/access-boundary.txt](docs/evidence/access-boundary.txt) | Тесты и `curl` из [docs/data.md](docs/data.md#проверить-границу-доступа-самому) |
 
 ## Для кого и зачем
