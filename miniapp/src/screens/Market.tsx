@@ -494,11 +494,11 @@ export function MarketScreen() {
         {view.phase === 'resolved' && <ResolvedSection market={m} />}
 
         {view.phase === 'resolved' && m.can_brag && (
-          <section className="card mk-section" aria-label="Поделиться выигрышем">
+          <section className="card mk-section" aria-label="Поделиться результатом">
             <button type="button" className="button-primary button-block" onClick={brag} disabled={!me || bragging}>
               Поделиться
             </button>
-            <p className="mk-text sub small">Твой выигрыш увидят только те, кому отправишь</p>
+            <p className="mk-text sub small">Твой результат увидят только те, кому отправишь карточку.</p>
           </section>
         )}
 

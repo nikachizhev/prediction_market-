@@ -10,7 +10,7 @@ from django.test import override_settings
 from django.utils import timezone
 
 from market import resolution, services
-from market.models import Dispute, LedgerEntry, Question, Trader
+from market.models import Dispute, LedgerEntry, Notification, Question, Trader
 from market.services import MarketError
 
 D = Decimal
@@ -212,6 +212,70 @@ def test_worker_finalizes_and_sends_results_once(people, market, bot):
     with patch("django.utils.timezone.now", return_value=later):
         resolution.tick(later)
     assert bot.call_count == calls
+
+
+@pytest.mark.parametrize("outcome", ["yes", "no"])
+def test_result_does_not_call_a_profitable_sale_a_loss_with_a_tiny_remainder(people, outcome):
+    from market import bot_resolution
+    from market.models import BotMessage
+
+    creator, anya, boris = people
+    now = timezone.now()
+    q = services.create_market(creator, title="Будет снег?", criteria="Росгидромет", category="fun",
+                               closes_at=now + timedelta(hours=2), resolves_at=now + timedelta(hours=3))
+    purchase = services.buy(anya, q, "yes", 50)
+    services.buy(boris, q, "yes", 100)
+    sale = services.sell(anya, q, "yes", purchase.shares - D("0.000001"))
+    assert -sale.cost > purchase.cost
+    q = services.resolve(q, outcome)
+    bot_resolution.send_results(q)
+    msg = BotMessage.objects.get(trader=anya, question=q, kind="results")
+    assert "заработал на продаже" in msg.text
+    assert "мимо" not in msg.text and "угадал" not in msg.text and "продал все" not in msg.text
+    assert "message_effect_id" not in msg.payload
+
+
+@pytest.mark.parametrize("options, result", [
+    (None, "НЕТ"),
+    (["Первый", "Второй"], "Первый: НЕТ, Второй: ДА"),
+])
+@pytest.mark.parametrize("holds_shares", [False, True])
+@override_settings(BADGES_NOTIFY_FROM="2100-01-01T00:00:00+00:00")
+def test_worker_result_distinguishes_full_exit_from_loss(people, bot, options, result, holds_shares):
+    creator, anya, _ = people
+    now = timezone.now()
+    root = services.create_market(creator, title="Будет снег?", criteria="Росгидромет", category="fun",
+                                  closes_at=now + timedelta(hours=2), resolves_at=now + timedelta(hours=3),
+                                  options=options)
+    subs = list(root.submarkets.order_by("id"))
+    first, second = subs or (root, root)
+    trade = services.buy(anya, first, "yes", 60)
+    services.sell(anya, first, "yes", trade.shares)
+    if holds_shares:
+        services.buy(anya, second, "no" if subs else "yes", 30)
+
+    Question.objects.filter(pk__in=[root.pk, *(s.pk for s in subs)]).update(deadline=now - timedelta(minutes=1))
+    outcomes = {first.pk: "no", second.pk: "yes"} if subs else None
+    services.propose_resolution(creator, root, "no", submarket_outcomes=outcomes)
+
+    later = daytime_after(25)
+    with patch("django.utils.timezone.now", return_value=later):
+        done = resolution.tick(later)
+    assert done["finalized"] == 1 and done["results"] == 1 and done["sent"] == 1
+
+    expected = "В этот раз мимо" if holds_shares else "Ты продал все акции до итога"
+    bot_text = bot.call_args.args[1]
+    notice = Notification.objects.get(recipient=anya, question=root, kind="results")
+    assert expected in notice.title and expected in bot_text
+    assert result in notice.text and result in bot_text
+    assert "угадал" not in bot_text
+    if not holds_shares:
+        assert "мимо" not in bot_text
+    payload = bot.call_args.kwargs
+    assert "message_effect_id" not in payload
+    button = payload["reply_markup"]["inline_keyboard"][0][0]
+    assert button["text"] == "Посмотреть расчёт"
+    assert button["web_app"]["url"].endswith(f"/app/market/{root.pk}?receipt=1")
 
 
 @override_settings(BADGES_NOTIFY_FROM="2100-01-01T00:00:00+00:00")  # only the results in the outbox

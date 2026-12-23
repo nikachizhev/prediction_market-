@@ -101,7 +101,8 @@ export function NotificationsScreen() {
     readOne(n);
     if (n.kind === 'friend_request') { navigate('/friends/requests'); return; }
     if (n.kind === 'friend_accepted') { navigate('/friends/all'); return; }
-    if (!n.market) return;
+    const action = noticeAction(n);
+    if (!n.market || !action) return;
     tg.HapticFeedback.impact('light');
     if (n.action === 'resolve') {
       const link = botChatLink(me?.referral_link, `resolve_${n.market.id}`);
@@ -111,7 +112,7 @@ export function NotificationsScreen() {
         return;
       }
     }
-    navigate(`/market/${n.market.id}`);
+    navigate(action.path);
   };
 
   const pick = (key: NoticeFilter) => {

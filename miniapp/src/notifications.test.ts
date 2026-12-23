@@ -96,9 +96,31 @@ describe('icons and actions', () => {
     expect(noticeIcon(notice(1, { kind: 'daily', group: 'pay' }))).toBe('coin');
   });
 
-  it('labels the action buttons', () => {
-    expect(noticeAction(notice(1, { action: 'resolve' }))).toEqual({ label: 'Указать итог в боте', strong: true });
-    expect(noticeAction(notice(1, { action: 'market' }))).toEqual({ label: 'Открыть рынок', strong: false });
+  it('opens the receipt from a participant result', () => {
+    expect(noticeAction(notice(1, { kind: 'results', action: 'market' }))).toEqual({
+      label: 'Посмотреть расчёт',
+      strong: false,
+      path: '/market/5?receipt=1',
+    });
+  });
+
+  it('opens the market from general result notices', () => {
+    expect(noticeAction(notice(1, { kind: 'market_result', action: 'market' }))).toEqual({
+      label: 'Открыть рынок',
+      strong: false,
+      path: '/market/5',
+    });
+  });
+
+  it('labels resolve actions and keeps their fallback path', () => {
+    expect(noticeAction(notice(1, { kind: 'resolve', action: 'resolve' }))).toEqual({
+      label: 'Указать итог в боте',
+      strong: true,
+      path: '/market/5',
+    });
+  });
+
+  it('has no action without both a market and an action type', () => {
     expect(noticeAction(notice(1, { action: null }))).toBeNull();
     expect(noticeAction(notice(1, { action: 'market', market: null }))).toBeNull();
   });

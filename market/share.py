@@ -22,7 +22,8 @@ from django.utils import timezone
 
 from . import charts, telegram
 from .access import visible_questions
-from .models import Challenge, Group, Question, Trader
+from .models import Challenge, Group, LedgerEntry, Question, Trade, Trader
+from .services import CENT
 
 log = logging.getLogger(__name__)
 
@@ -211,10 +212,8 @@ def handle_inline_query(inline_query: dict) -> None:
 
 # --- «Карточка-хвастовство» (spec E12.5) ----------------------------------------------------------------
 
-# What a forecast earned or lost on a market: purchases with fees, sale proceeds, payouts and refunds.
-# Disputes, bonds and creator fees are not the forecast's result.
+BRAG_CHANCE_LIMIT = 50  # Hide the chance at or above this percentage.
 BRAG_KINDS = ("buy", "sell", "payout", "refund")
-BRAG_CHANCE_LIMIT = 50  # from this chance on, the card says only «Угадал»
 
 
 def _family(question: Question) -> list[Question]:
@@ -223,13 +222,21 @@ def _family(question: Question) -> list[Question]:
 
 
 def net_result(trader: Trader, question: Question) -> Decimal:
-    """Net result of the trader's forecast on the whole market (all options), from the ledger."""
-    from django.db.models import Sum
-    from .models import LedgerEntry
-    ids = [q.pk for q in _family(question)]
-    total = (LedgerEntry.objects.filter(trader=trader, question_id__in=ids, kind__in=BRAG_KINDS)
-             .aggregate(total=Sum("amount"))["total"])
-    return total or Decimal(0)
+    """Trading result including fees on all options, excluding bonds and creator rewards."""
+    from django.db.models import Count, Sum
+    personal = {"trader": trader, "question_id__in": [q.pk for q in _family(question)]}
+    rows = (LedgerEntry.objects.filter(**personal, kind__in=BRAG_KINDS).order_by()
+            .values("kind").annotate(total=Sum("amount"), count=Count("pk")))
+    amounts, counts = {}, {}
+    for row in rows:
+        amounts[row["kind"]] = row["total"].quantize(CENT)
+        counts[row["kind"]] = row["count"]
+    # Older buys may predate the journal. Never count their later sale proceeds as pure profit.
+    if "sell" in amounts:
+        trades = Trade.objects.filter(**personal).aggregate(cost=Sum("cost"), count=Count("pk"))
+        if trades["count"] > counts.get("buy", 0) + counts["sell"]:
+            return (amounts.get("payout", 0) + amounts.get("refund", 0) - trades["cost"]).quantize(CENT)
+    return sum(amounts.values(), Decimal(0))
 
 
 def win_chance(trader: Trader, question: Question) -> float | None:
@@ -238,13 +245,13 @@ def win_chance(trader: Trader, question: Question) -> float | None:
     Average-cost method: a sale takes shares off at the average price of what is held, so it leaves the
     average unchanged; selling everything starts the count anew. Prices are without the fee.
     """
-    from .models import Trade
     held_total = basis_total = Decimal(0)
     for q in _family(question):
         if q.status != Question.Status.RESOLVED or q.outcome not in ("yes", "no"):
             continue
         held = basis = Decimal(0)
-        for trade in Trade.objects.filter(trader=trader, question=q, side=q.outcome).order_by("created_at", "id"):
+        # Trader locks serialize trades even when different workers' clocks disagree.
+        for trade in Trade.objects.filter(trader=trader, question=q, side=q.outcome).order_by("pk"):
             if trade.shares > 0:
                 held += trade.shares
                 basis += trade.cost - trade.fee
@@ -254,8 +261,10 @@ def win_chance(trader: Trader, question: Question) -> float | None:
                 held -= sold
             if held <= 0:
                 held = basis = Decimal(0)
-        held_total += held
-        basis_total += basis
+        # Settlement rounds down per option. A smaller remainder earned no payout.
+        if held >= CENT:
+            held_total += held
+            basis_total += basis
     if held_total <= 0:
         return None
     return float(basis_total / held_total)
@@ -276,14 +285,16 @@ def brag_headline(net: Decimal, chance: float | None) -> str:
     whole = value == value.to_integral_value()
     word = plural(int(value), "монета", "монеты", "монет") if whole else "монеты"
     amount = f"+{coins(value)} {word}"
-    percent = None if chance is None else max(1, round(chance * 100))
-    if percent is None or percent >= BRAG_CHANCE_LIMIT:
+    if chance is None:
+        return f"Заработал: {amount}"
+    percent = max(1, round(chance * 100))
+    if percent >= BRAG_CHANCE_LIMIT:
         return f"Угадал: {amount}"
     return f"Угадал с шансом {percent}%, {amount}"
 
 
 def brag_text(trader: Trader, question: Question) -> str:
-    """«Угадал с шансом 12%, +340 монет» and the question: the card's text and the t.me/share fallback's."""
+    """The result and the question title, shared by the card and the t.me/share fallback."""
     root = question.parent or question
     return f"{brag_headline(net_result(trader, root), win_chance(trader, root))}\n{root.title}"
 
