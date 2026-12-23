@@ -231,6 +231,18 @@ npm run test:ui                   # браузерные сценарии Playwr
 
 Чтобы узнать SHA версии для защиты, выполните `git rev-list -n 1 defence_v2`. Для сравнения стенда с CI сверьте SHA в файле `/opt/prediction_market/app/REVISION` с коммитом запуска. Для видео SHA не подтверждён.
 
+### Нагрузочные тесты Locust
+
+Запускайте из корня проекта в Linux или WSL. Нужны зависимости проекта в `.venv` и локальный PostgreSQL.
+
+```bash
+docker compose up -d --wait db
+.venv/bin/python -m pip install -r requirements-loadtest.txt
+.venv/bin/python scripts/loadtest.py --report loadtest-report.json
+```
+
+Скрипт создаёт временную базу и сохраняет RPS, p95, p99 и ошибки. После нагрузки он сверяет сделки, выплаты и балансы. Быстрый прогон и настройки PostgreSQL описаны в [инструкции разработчика](docs/development.md#нагрузочная-проверка-на-локальном-postgresql).
+
 ### Что проверяет CI
 
 [Workflow GitHub Actions](.github/workflows/ci.yml) содержит девять задач. Сначала стартуют бэкенд с PostgreSQL, сборка и тесты Mini App и пять проверок безопасности. После успешной сборки запускаются Playwright и сценарий рынка в Chromium.
