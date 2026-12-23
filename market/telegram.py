@@ -162,6 +162,12 @@ def handle_update(update):
     if chat.get("type") != "private" or message.get("from", {}).get("is_bot"):
         return
     chat_id = chat["id"]
+    text = message.get("text", "").strip()
+    if text in ("/start web_login", "/start web_link"):
+        from .web_accounts import issue_code
+        send(chat_id, issue_code(chat_id, message.get("from", {}).get("first_name", ""),
+                                 link=text.endswith("_link")))
+        return
     if resolution_dialog.handle_message(message):
         return
     from . import bot_challenges
