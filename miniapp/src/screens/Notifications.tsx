@@ -99,7 +99,8 @@ export function NotificationsScreen() {
 
   const act = (n: Notice) => {
     readOne(n);
-    if (n.kind === 'friend_request' || n.kind === 'friend_accepted') { navigate('/friends'); return; }
+    if (n.kind === 'friend_request') { navigate('/friends/requests'); return; }
+    if (n.kind === 'friend_accepted') { navigate('/friends/all'); return; }
     if (!n.market) return;
     tg.HapticFeedback.impact('light');
     if (n.action === 'resolve') {
@@ -201,7 +202,7 @@ function NoticeItem({
 }) {
   const icon = noticeIcon(n);
   const action = n.kind === 'friend_request' || n.kind === 'friend_accepted'
-    ? { label: 'Открыть друзей', strong: false } : noticeAction(n);
+    ? { label: n.kind === 'friend_request' ? 'Открыть заявки' : 'Открыть друзей', strong: false } : noticeAction(n);
   return (
     <li className={`nt-item ${n.read ? '' : 'is-unread'}`} onClick={() => onRead(n)}>
       <span className={`nt-icon is-${icon}`}>

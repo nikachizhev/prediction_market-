@@ -66,6 +66,9 @@ def friend_markets(me):
 def social(request):
     me = request.trader
     pairs = Friendship.objects.filter(Q(first=me) | Q(second=me))
+    section = request.GET.get("list")
+    if section in ("friends", "requests"):
+        pairs = pairs.filter(accepted=section == "friends")
     states, views, unseen = {}, {}, {}
     for pair in pairs:
         first = pair.first_id == me.pk
@@ -82,16 +85,21 @@ def social(request):
     def contact(t):
         return {**card(t), "photo_url": None if t.pk in hidden_photos else t.photo_url or None, "state": states[t.pk]}
 
+    if section == "friends":
+        return {"people": [contact(t) for t in contacts]}
+    if section == "requests":
+        return {"people": [contact(t) for t in contacts], "unread_requests": unread}
+
+    blocked = Trader.objects.filter(restricted_by__owner=me, restricted_by__blocked=True).order_by("pk")
     if request.GET.get("preview") == "1":
         friends = [t for t in contacts if states[t.pk] == "friends"]
         return {"people": [contact(t) for t in friends[:3]], "friend_count": len(friends),
-                "has_new_requests": bool(unread)}
+                "has_new_requests": bool(unread), "blocked": [card(t) for t in blocked]}
     # No names, sides, timestamps or purchase counts in the friends feed.
     from django.db.models.functions import Coalesce
     ids = eligible(me).annotate(root=Coalesce("question__parent_id", "question_id")).values(
         "root").annotate(last=Max("created_at")).order_by("-last").values_list("root", flat=True)[:50]
     markets = public().in_bulk(list(ids))
-    blocked = Trader.objects.filter(restricted_by__owner=me, restricted_by__blocked=True).order_by("pk")
     return {"blocked": [card(t) for t in blocked],
             "people": [contact(t) for t in contacts], "unread_requests": unread,
             "markets": [{"id": i, "title": markets[i].title} for i in ids if i in markets]}

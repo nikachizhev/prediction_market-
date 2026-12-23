@@ -35,8 +35,19 @@
 .profile-pick.is-yes { color: var(--yes); }
 .profile-pick.is-no { color: var(--no); }
 
-.person-name, .contact-link { display: flex; align-items: center; gap: 10px; }
-.person-name { gap: 2px; }
+.person-actions, .contact-link { display: flex; align-items: center; gap: 10px; }
+.person-actions { gap: 2px; flex: none; align-self: flex-start; margin-left: auto; }
+.remove-friend {
+  min-height: 44px;
+  padding: 8px;
+  border: 0;
+  background: transparent;
+  color: #c62828;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+[data-theme='dark'] .remove-friend { color: #ff6868; }
 .author-bell {
   display: grid;
   place-items: center;
