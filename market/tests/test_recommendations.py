@@ -58,6 +58,38 @@ def test_bought_and_skewed_markets_go_lower_but_remain_visible(viewer, sign):
     assert set(ids(viewer, sort="hot")) == {fresh.pk, skewed.pk, previous.pk}
 
 
+def test_option_purchase_demotes_parent_in_recommendations(viewer):
+    from market.recommendations import behavioral_scores
+
+    fresh = make_market("Fresh")
+    parent = make_market("Group")
+    child = make_market("Option", parent=parent)
+    trader = Trader.objects.get(telegram_chat_id=9001)
+    bought(trader, child)
+    bought(trader, make_market("Second", parent=parent))
+    assert behavioral_scores(trader, timezone.now()) == {"games": 2}
+    assert ids(viewer, sort="recommended") == [fresh.pk, parent.pk]
+    assert viewer.get("markets", sort="recommended")[1]["items"][1]["recommendation_reason"] == "Вы уже делали прогноз"
+
+
+def test_option_popularity_counts_distinct_recent_buyers_across_siblings(viewer):
+    from market.recommendations import recommended
+
+    parent = make_market("Group")
+    first = make_market("First", parent=parent)
+    second = make_market("Second", parent=parent)
+    newer = make_market("Fresh")
+    buyer = Trader.objects.create(telegram_chat_id=9002)
+    bought(buyer, first)
+    bought(buyer, second)
+    bought(Trader.objects.create(telegram_chat_id=9003), second)
+    old = bought(Trader.objects.create(telegram_chat_id=9004), first)
+    Trade.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=2))
+    viewer_account = Trader.objects.get(telegram_chat_id=9001)
+    ranked = recommended(Question.objects.filter(parent=None), viewer_account, timezone.now())
+    assert [(q.pk, q.feed_recent) for q in ranked] == [(parent.pk, 2), (newer.pk, 0)]
+
+
 @pytest.mark.parametrize("sort", ["recommended", "new"])
 def test_feed_excludes_own_and_closed_markets(viewer, sort):
     trader = Trader.objects.get(telegram_chat_id=9001)

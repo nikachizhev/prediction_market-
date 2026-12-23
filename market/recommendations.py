@@ -1,12 +1,17 @@
 """Explainable cold-start ranking, computed in SQL before pagination."""
 import math
 from datetime import timedelta
-from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Value, When, Window
-from django.db.models.functions import Length, RowNumber, Trim
+from django.db.models import Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When, Window
+from django.db.models.functions import Coalesce, Length, RowNumber, Trim
 from .friends import accepted_ids
 from .models import Event, FeedDismissal, MarketSubscription, Question, Trade
 
 VERSION = "rules-v4-cold-start"
+
+
+def _purchases():
+    """The feed shows one card per market, even when trades belong to its options."""
+    return Trade.objects.filter(shares__gt=0).annotate(market_id=Coalesce("question__parent_id", "question_id"))
 
 
 def behavioral_scores(trader, now):
@@ -15,8 +20,8 @@ def behavioral_scores(trader, now):
     opened = set(Event.objects.filter(trader=trader, name="market_open", created_at__gte=since)
                  .values_list("props__market", flat=True))
     opened = {pk for pk in opened if type(pk) is int}
-    purchased = set(Trade.objects.filter(trader=trader, shares__gt=0, created_at__gte=since)
-                    .values_list("question_id", flat=True))
+    purchased = set(_purchases().filter(trader=trader, created_at__gte=since)
+                    .values_list("market_id", flat=True))
     starred = set(MarketSubscription.objects.filter(trader=trader).values_list("question_id", flat=True))
     scores = {}
     from .access import visible_questions
@@ -34,14 +39,16 @@ def recommended(queryset, trader, now):
     log_odds = math.log(9)
     skew = Q(q_yes__gte=F("q_no") + F("b") * log_odds) | Q(q_no__gte=F("q_yes") + F("b") * log_odds)
     unavailable = ~Q(status="open") | Q(deadline__lte=now) | Q(creator_id=trader.pk)
-    bought = Trade.objects.filter(trader=trader, question_id=OuterRef("pk"), shares__gt=0)
+    purchases = _purchases().filter(market_id=OuterRef("pk"))
+    recent = (purchases.filter(created_at__gte=now - timedelta(days=1))
+              .values("market_id").annotate(buyers=Count("trader_id", distinct=True)).values("buyers"))
     scores = behavioral_scores(trader, now)
     from .text_recommendations import title_scores
     since = now - timedelta(days=30)
     positive_ids = {pk for pk in Event.objects.filter(trader=trader, name="market_open", created_at__gte=since)
                     .values_list("props__market", flat=True) if type(pk) is int}
-    positive_ids.update(Trade.objects.filter(trader=trader, shares__gt=0, created_at__gte=since)
-                        .values_list("question_id", flat=True))
+    positive_ids.update(_purchases().filter(trader=trader, created_at__gte=since)
+                        .values_list("market_id", flat=True))
     positive_ids.update(MarketSubscription.objects.filter(trader=trader).values_list("question_id", flat=True))
     negative_ids = set(FeedDismissal.objects.filter(trader=trader).values_list("question_id", flat=True))
     # Only accessible candidates supply text, including the user's history examples.
@@ -64,14 +71,14 @@ def recommended(queryset, trader, now):
                              default=Value(1), output_field=IntegerField()),
         feed_friend=Case(When(group__isnull=True, creator_id__in=accepted_ids(trader), then=Value(1)),
                          default=Value(0), output_field=IntegerField()),
-        feed_traded=Exists(bought),
+        feed_traded=Exists(purchases.filter(trader=trader)),
         feed_text=Case(*[When(pk=pk, then=Value(score)) for pk, score in text.items() if score], default=Value(0), output_field=IntegerField()),
         feed_behavior=Case(*[When(category=category, then=Value(score)) for category, score in scores.items()], default=Value(0), output_field=IntegerField()),
         feed_interest=Case(When(category__in=trader.interests or [], then=Value(1)), default=Value(0), output_field=IntegerField()),
         feed_skew=Case(When(skew, then=Value(1)), default=Value(0), output_field=IntegerField()),
         feed_unavailable=Case(When(unavailable, then=Value(1)), default=Value(0), output_field=IntegerField()),
         feed_own=Case(When(creator_id=trader.pk, then=Value(1)), default=Value(0), output_field=IntegerField()),
-        feed_recent=Count("trades__trader", filter=Q(trades__created_at__gte=now-timedelta(days=1), trades__shares__gt=0), distinct=True),
+        feed_recent=Coalesce(Subquery(recent), 0),
     ).annotate(feed_category_rank=Window(
         expression=RowNumber(),
         partition_by=[F("category"), F("feed_unavailable"), F("feed_traded"), F("feed_skew"), F("feed_incomplete")],
