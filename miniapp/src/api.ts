@@ -360,8 +360,8 @@ export interface Notice {
   at: string;
   read: boolean;
   market: { id: number; title: string } | null;
-  /** Button: «Указать итог в боте» / «Открыть рынок». */
-  action: 'resolve' | 'market' | 'receipt' | null;
+  /** Market actions open the receipt for personal results and the market otherwise. */
+  action: 'resolve' | 'market' | null;
 }
 
 export interface NoticesResponse {

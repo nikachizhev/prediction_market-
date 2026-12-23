@@ -122,7 +122,8 @@ def notice(item) -> dict:
     """One row of the «Уведомления» screen."""
     action = "resolve" if item.kind == "resolve" else ("market" if item.question_id else None)
     if item.kind == "resolve" and item.question_id and item.key == f"proposer-result:{item.question_id}":
-        action = "receipt"
+        # A final decision is read-only. Older clients also know how to open a market.
+        action = "market"
     return {
         "id": item.pk, "kind": item.kind, "group": group_of(item.kind),
         "title": item.title, "text": item.text, "at": iso(item.created_at), "read": item.read_at is not None,
@@ -310,20 +311,25 @@ def resolution(question: Question, trader: Trader) -> dict | None:
     return public_state(question, trader)
 
 
+def _recent_trades(question: Question) -> list[dict]:
+    """Anonymous history. A sale can have zero proceeds after rounding."""
+    trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
+    return [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
+             "prob_after": round(t.prob_after, 4), "at": iso(t.created_at), "sell": t.shares < 0}
+            for t in trades]
+
+
 def _submarket_detail(sub: Question, trader: Trader, *, now: datetime, pos: Position | None) -> dict:
     from .. import services
     my_side = my_sides(trader, [sub.pk]).get(sub.pk)
     data = _submarket_card(sub, now=now, my_side=my_side)
     block = trade_block(sub, trader)
-    trades = Trade.objects.filter(question=sub).order_by("-created_at", "-id")[:20]
     data.update({
         "can_trade": block is None, "trade_block": block,
         "max_amount": money(services.max_buy_amount(trader, sub)),
         "my_position": position(pos, sub),
         "b": sub.b,
-        "trades": [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
-                    "prob_after": round(t.prob_after, 4),
-                    "at": iso(t.created_at), "sell": t.shares < 0} for t in trades],
+        "trades": _recent_trades(sub),
         "resolution": resolution(sub, trader),
         "top_moves": top_moves(sub),
     })
@@ -375,7 +381,6 @@ def detail(question: Question, trader: Trader) -> dict:
                 my_side=my_sides(trader, [question.pk]).get(question.pk), trader=trader)
     block = trade_block(question, trader)
     is_creator = question.creator_id == trader.pk
-    trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
     submarkets = list(question.submarkets.all().order_by("id"))
     ids = [question.pk, *(sub.pk for sub in submarkets if sub.group_id == question.group_id)]
     report = _market_statement(question, trader, ids)
@@ -393,11 +398,8 @@ def detail(question: Question, trader: Trader) -> dict:
         "can_trade": block is None, "trade_block": block,
         "max_amount": money(services.max_buy_amount(trader, question)),
         "my_position": position(positions.get(question.pk), question),
-        # Anonymous: no trader, only side, size and the price it moved to.
         "b": question.b,
-        "trades": [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
-                    "prob_after": round(t.prob_after, 4),
-                    "at": iso(t.created_at), "sell": t.shares < 0} for t in trades],
+        "trades": _recent_trades(question),
         "resolution": resolution(question, trader),
         "top_moves": top_moves(question),
         "notify_level": notify_levels.level(trader, question),

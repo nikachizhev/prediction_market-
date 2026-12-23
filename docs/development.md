@@ -145,7 +145,7 @@ export POSTGRES_DB=pm_ui_fixtures TELEGRAM_BOT_TOKEN=123456:ui-fixtures
 ```bash
 cd miniapp
 npm run build
-UI_CAPTURE_BACKEND=http://127.0.0.1:8010 UI_CAPTURE_BOT_TOKEN=123456:ui-fixtures npx playwright test
+UI_CAPTURE_BACKEND=http://127.0.0.1:8010 UI_CAPTURE_BOT_TOKEN=123456:ui-fixtures npx playwright test e2e/ui-density.spec.ts
 UI_BUDGET_UPDATE=1 npx playwright test
 ```
 

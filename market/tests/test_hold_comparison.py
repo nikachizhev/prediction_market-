@@ -91,6 +91,24 @@ def test_family_comparison_matches_actual_settlement_without_sales_after_last_bu
     assert detail(held_market, holder)["settlement_receipt"].get("hold_comparison") is None
 
 
+def test_swapped_sale_amounts_across_last_purchase_hide_only_comparison():
+    trader = make_trader("Seller")
+    market = Question.objects.create(title="Two sales")
+    services.buy(trader, market, "yes", 25)
+    early = services.sell(trader, market, "yes", 5)
+    services.buy(trader, market, "yes", 20)
+    late = services.sell(trader, market, "yes", 10)
+    market = services.resolve(market, "no")
+    receipt = detail(market, trader)["settlement_receipt"]
+    assert early.cost != late.cost
+    assert receipt.pop("hold_comparison")["difference"] == f"{late.cost:.2f}"
+
+    # Counts, totals and positions still match, but the two sales can no longer be trusted.
+    Trade.objects.filter(pk=early.pk).update(cost=late.cost)
+    Trade.objects.filter(pk=late.pk).update(cost=early.cost)
+    assert detail(market, trader)["settlement_receipt"] == receipt
+
+
 def test_zero_proceeds_sale_counts_even_when_comparison_is_a_tie():
     trader = make_trader("Seller")
     market = Question.objects.create(title="Losing position")

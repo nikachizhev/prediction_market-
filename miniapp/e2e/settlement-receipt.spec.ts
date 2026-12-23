@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import type { MarketDetail } from '../src/api';
-import { loadFixtures, serve } from './api';
+import { capture, loadFixtures, serve } from './api';
+
+test.skip(!!capture, 'These scenarios inject settled markets into recorded responses.');
 
 test('settlement receipt can be expanded manually or opened from the bot link', async ({ page }) => {
   const fixtures = loadFixtures();

@@ -95,7 +95,7 @@ interface LedgerEntry { kind: string; label: string; amount: Money; at: string; 
 - `if_held` — итог тех же сделок без последних `sales_count` продаж.
 - `difference` равно `if_held - actual`. Положительное значение означает, что при удержании результат был бы выше. Все суммы передаются строками с двумя десятичными знаками.
 
-У личного уведомления об итоге (`kind=results`, `action=market`) и окончательного решения по предложенному итогу (`action=receipt`) кнопка «Посмотреть расчёт» открывает `/market/{id}?receipt=1`. Обычное уведомление подписчика `market_result` открывает рынок без перехода к квитанции.
+У личного уведомления об итоге (`kind=results`, `action=market`) и окончательного решения по предложенному итогу (`kind=resolve`, `action=market`) кнопка «Посмотреть расчёт» открывает `/market/{id}?receipt=1`. Обычное уведомление подписчика `market_result` открывает рынок без перехода к квитанции.
 
 Если часть покупок или продаж сделана до появления журнала баланса, квитанция и карточка восстанавливают их суммы из истории сделок. Восстановление не меняет баланс и записи журнала.
 
@@ -153,7 +153,7 @@ interface Notice {
   group: "mine" | "pay" | "markets";             // фильтры экрана: Мои рынки / Выплаты / Слежу
   title: string; text: string; at: string; read: boolean;
   market: { id: number; title: string } | null;
-  action: "resolve" | "market" | "receipt" | null;  // для окончательного решения по предложенному итогу — receipt
+  action: "resolve" | "market" | null;  // для окончательного решения по предложенному итогу — market
 }
 
 interface ReferralSummary {
