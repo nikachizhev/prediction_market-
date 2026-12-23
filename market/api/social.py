@@ -16,7 +16,9 @@ from .views import BadRequest, body, endpoint
 
 
 def people():
-    return Trader.objects.filter(telegram_chat_id__isnull=False).exclude(user__is_active=False)
+    return Trader.objects.filter(
+        Q(user__is_active=True) | Q(user__isnull=True, telegram_chat_id__isnull=False)
+    )
 
 
 def public():
