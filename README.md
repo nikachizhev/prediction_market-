@@ -1,25 +1,26 @@
-# Рынок прогнозов в Telegram
+# Чутьё — рынок прогнозов
 
 [![GitHub CI](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml)
 
-Mini App и бот, в которых друзья, учебные группы и Telegram-чаты прогнозируют события на виртуальные монеты. Вход только через Telegram. Монеты нельзя купить или вывести.
+Mini App и бот, в которых друзья, учебные группы и Telegram-чаты прогнозируют события на виртуальные монеты. Вход в Mini App через Telegram. Монеты нельзя купить или вывести.
 
 | | |
 | --- | --- |
 | Попробовать | бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» |
-| Стенд | `https://2-56-179-137.sslip.io/app/` — это прод; Mini App открывается внутри Telegram, в обычном браузере API отвечает 401 |
-| Версия для защиты | тег [`defense-v1`](https://github.com/nikachizhev/prediction_market-/tree/defense-v1); материалы ниже относятся к нему |
+| Демо | [Видеообзор Mini App](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view) — интерфейс, создание рынка, ставка и рейтинги |
+| Стенд | `https://2-56-179-137.sslip.io/app/` — прод. Mini App открывается внутри Telegram. При прямом входе без данных Telegram API отвечает 401 |
+| Версия для защиты | тег [`defence_v2`](https://github.com/nikachizhev/prediction_market-/tree/defence_v2) · [предыдущая версия `defense-v1`](https://github.com/nikachizhev/prediction_market-/tree/defense-v1) |
 | Проверки | [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml), [CI в GitLab Т‑Образования](https://gitlab.t-education.com/spbu-mkn/guess/-/pipelines) (открывается из сети Т‑Образования), [команды для локального повтора](#проверки) |
 
 ## Критерии защиты
 
 | Критерий | Что показываем | Где посмотреть | Как повторить |
 | --- | --- | --- | --- |
-| 1. Ценность и путь пользователя | Новичок по ссылке друга делает прогноз и получает выплату; развилка — ответил ли создатель и оспорили ли итог | [Путь пользователя](#путь-пользователя), [сценарий записи](docs/demo-script.md) | Бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» → прогноз |
-| 2. Архитектура | Покупка и выплата прослежены от нажатия до строки кода; где менять правило; почему LMSR | [docs/architecture.md](docs/architecture.md) | Пройти по ссылкам от [`services.buy`](market/services.py#L191) |
+| 1. Ценность и путь пользователя | Новичок по ссылке друга делает прогноз и получает выплату; развилка — ответил ли создатель и оспорили ли итог | [Путь пользователя](#путь-пользователя), [сценарий записи](docs/demo-script.md), [видеообзор](#демо) | Бот [@PredictsMarketBot](https://t.me/PredictsMarketBot) → «Открыть приложение» → прогноз |
+| 2. Архитектура | Покупка и выплата прослежены от нажатия до строки кода; где менять правило; почему LMSR | [docs/architecture.md](docs/architecture.md) | Пройти по ссылкам от [`services.buy`](market/services.py#L192) |
 | 3. Корректность | Монеты не создаются и не списываются дважды: три одинаковых запроса — одна сделка; без защиты скрипт это ловит | [evidence/repeat-purchase.txt](docs/evidence/repeat-purchase.txt), [контрольный прогон](docs/evidence/repeat-purchase-control.txt) | Запустить сервер по [«Попробовать»](#попробовать) → `scripts/repeat_purchase.py` |
 | 4. Проверяемость | Тесты Django, Mini App и Playwright; таблица «сценарий → ожидание → факт → доказательство» | [docs/test-report.md](docs/test-report.md), [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) | Команды из [«Проверки»](#проверки) |
-| 5. Поставка и эксплуатация | Запуск с нуля по README, выкатка тега с проверкой после, откат, бэкапы, типовые сбои | [Попробовать](#попробовать), [docs/operations.md](docs/operations.md) | `git checkout defense-v1` и шаги из «Попробовать» |
+| 5. Поставка и эксплуатация | Запуск с нуля по README, выкатка тега с проверкой после, откат, бэкапы, типовые сбои | [Попробовать](#попробовать), [docs/operations.md](docs/operations.md) | Для проверки тега выполните `git checkout defence_v2` после клонирования и продолжите шаги из «Попробовать» |
 | 6. Доступ и данные | Какие данные, где лежат, кто читает, что уходит в ИИ; чужой приватный рынок — 404, без подписи — 401 | [docs/data.md](docs/data.md), [evidence/access-boundary.txt](docs/evidence/access-boundary.txt) | Тесты и `curl` из [docs/data.md](docs/data.md#проверить-границу-доступа-самому) |
 
 ## Для кого и зачем
@@ -33,22 +34,37 @@ Mini App и бот, в которых друзья, учебные группы 
 - **админ чата** — подключает бота к чату и решает споры в рынках чата;
 - **модератор** (команда проекта) — решает споры общей ленты и жалобы.
 
-**Что работает в сдаваемой версии.**
+## Что можно делать
 
-- Вход по подписанным данным Telegram (`initData`), стартовые 1000 монет, приглашение друзей по ссылке.
-- Лента с категориями (Игры, Учёба, Технологии, Спорт, Фан), карточка рынка с графиком, прогноз ДА или НЕТ, продажа до итога. Цену ведёт автоматический маркет-мейкер LMSR: цена акции — вероятность по мнению участников.
-- Создание рынка в три шага с ИИ-помощником правил. ИИ проверяет рынок перед публикацией; дальше работают жалобы.
-- Итог в боте одним нажатием, затем окно спора 24 часа. Создатель молчит — итог предлагают участники, а для публичных событий ИИ с веб-поиском. Спор решает модератор.
-- Выплаты и сообщения в боте, «Мои рынки» с анимированным графиком.
-- Закрытые чаты: рынки и рейтинг видят только участники чата.
-- Рейтинг, личная статистика, серия прогнозов, значки, доска почёта недели, вызов 1 на 1, конкурс и розыгрыш.
-- Экономика из спеки: лимит сделки 20% баланса и не больше 200 монет, комиссия 2% (половина создателю, половина сгорает), создание рынка 100 монет.
+| Раздел | Как пользоваться |
+| --- | --- |
+| Лента | В «Для тебя» собраны рекомендации, в «Новые» — свежие вопросы. «Друзья» показывает доступные вам рынки с прогнозами друзей, «Новости» связывает события с прогнозами. |
+| Карточка рынка | Прочитайте правило определения итога, посмотрите график, выберите «Да» или «Нет». Перед покупкой проверьте сумму, комиссию, возможную выплату и изменение цены. |
+| Мои | «Позиции» показывает купленные акции, «Слежу» — сохранённые вопросы, «Мои рынки» — созданные вами. В «Вызовах» можно соревноваться один на один. |
+| Создание | Задайте вопрос, сроки и критерий итога. Например, уточните, учитываются ли дополнительное время и пенальти. После отправки вопрос проходит премодерацию. |
+| Профиль | Следите за личной статистикой, серией прогнозов и значками. Приглашайте друзей по ссылке. |
+| Рейтинг | Сравните себя со всеми участниками или друзьями за неделю, месяц или всё время. |
 
-Полная спека с эпиками и критериями приёмки — [docs/spec.md](docs/spec.md), макеты экранов — [docs/mockups/](docs/mockups/README.md).
+### Как читать рейтинг
+
+- **Чутьё** учитывает первую покупку от 10 монет на каждом завершённом публичном рынке «Да/Нет». Чем ниже была вероятность выбранного исхода до сделки, тем больше баллов приносит верный прогноз. Ошибка на вероятном исходе обходится дороже. При малом числе прогнозов оценка остаётся ближе к 1000.
+- **Прибыль** показывает финансовый результат без бонусов.
+- **Точность** показывает долю верных прогнозов.
+- **Пригласили** учитывает друзей, пришедших по вашей ссылке за выбранный период.
+
+[Правила рейтинга в интерфейсе](miniapp/src/screens/Rating.tsx) · [Как формируется персональная лента](docs/recommendations.md) · [Как новости попадают в приложение](docs/prediction-news.md)
+
+### Кто отвечает за итог
+
+Автор сообщает результат через бота. У участников есть 24 часа на спор. В закрытом чате спор разбирает администратор чата, в общей ленте — модератор. Если автор не отвечает, предложить итог могут участники. Для публичных вопросов «Да/Нет» доступна помощь ИИ с веб-поиском.
+
+Новый участник получает 1000 монет. Создание публичного рынка стоит 100 монет. В чатах цена зависит от размера группы и настроек администратора. Лимит покупки — 20% баланса и максимум 200 монет. Комиссия составляет 2%. Цена меняется по [формуле LMSR](market/lmsr.py) и отражает мнение участников. До закрытия торгов акции можно продать. После расчёта каждая выигравшая акция приносит одну монету.
 
 ## Демо
 
-**Создание рынка в Telegram Mini App.** [Посмотреть запись (MP4)](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view).
+[Запись экрана в Telegram Mini App](https://drive.google.com/file/d/1rK4TmAGKawDZF6a9WJAmUDcIZ_Wifx5u/view) показывает интерфейс «Чутья», создание рынка, выбор исхода и суммы ставки, подтверждение прогноза и рейтинги. Для просмотра на Google Диске вход в бота не нужен.
+
+Для проверки расчёта выплат есть [отдельный сценарий с Django и Chromium](scripts/browser_lifecycle.py). Он проверяет баланс участника при обоих исходах. [Как повторить проверку](#проверки).
 
 **[Прогнозы по новостям](docs/prediction-news.md).** После установки зависимостей запустите `.venv/bin/python scripts/preview_news.py` и откройте [локальную ленту](http://127.0.0.1:8173/app/news). Прогнозы и баланс тестовые. Telegram и ключ ИИ не нужны.
 
@@ -61,8 +77,6 @@ Mini App и бот, в которых друзья, учебные группы 
 ```
 
 Скрипт шлёт два одинаковых запроса одновременно и третий через 0,6 секунды, печатает баланс и вложенное до и после и завершается с кодом 1 при расхождении. [Прогон на исправном коде](docs/evidence/repeat-purchase.txt) — одна сделка. [Прогон без защиты](docs/evidence/repeat-purchase-control.txt) — тройное списание, скрипт это ловит.
-
-Записи экрана с таймкодами появятся здесь; что и как снимать — [docs/demo-script.md](docs/demo-script.md).
 
 ## Путь пользователя
 
@@ -108,7 +122,7 @@ flowchart TB
         WRK ~~~ PRE
     end
     SVC["services.py<br/>деньги: atomic + select_for_update,<br/>LMSR, лимиты, комиссия"]
-    DB[("PostgreSQL 17<br/>media/, бэкапы")]
+    DB[("PostgreSQL 17<br/>рынки, сделки, балансы")]
     LLM["OpenRouter + Exa<br/>модель и веб-поиск"]
 
     MA -- "HTTPS, Authorization: tma initData" --> AUTH
@@ -133,7 +147,7 @@ flowchart TB
 | Округление не создаёт монеты: цена вверх, выручка вниз | [market/services.py](market/services.py) | `test_economy.py::test_settlement_never_prints_coins` |
 | Повторное завершение рынка не платит второй раз | `services.finalize_resolution`, воркер | `test_resolution.py::test_worker_finalizes_and_sends_results_once`, `test_admin.py::test_admin_payout_is_not_repeated` |
 | Создатель не ставит на свой рынок; лимит сделки | `services.buy` | `test_api.py::test_creator_cannot_buy_and_limits_are_400` |
-| Кто как поставил, видит только сам участник | [market/api/serializers.py](market/api/serializers.py) | `test_api.py::test_quote_buy_idempotent_and_anonymous_feed` |
+| В общей ленте сделок нет имён участников | [market/api/serializers.py](market/api/serializers.py) | `test_api.py::test_quote_buy_idempotent_and_anonymous_feed` |
 
 Числа экономики живут в одном месте — блок `Economy` в [config/settings.py](config/settings.py). Новое правило для денег добавляется в `services.py` вместе с тестом: вьюхи, бот и воркер баланс сами не меняют. Последовательности покупки и выплаты со ссылками на строки кода, пример нового правила и решение про LMSR — [docs/architecture.md](docs/architecture.md); контракт API — [docs/api.md](docs/api.md).
 
@@ -141,14 +155,15 @@ flowchart TB
 
 **В Telegram.** Откройте [@PredictsMarketBot](https://t.me/PredictsMarketBot), нажмите «Старт», затем «Открыть приложение».
 
-**Локально, без Telegram, в обычном браузере.** Нужны Python 3.12, Docker, Node.js 20.19+ или 22.12+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
+### Локальный запуск
+
+Нужны Python 3.12, Docker, Node.js 20.19+ или 22.12+ (в CI — 24) и Git. Версии Python-пакетов закреплены в [requirements.txt](requirements.txt).
 
 Linux и macOS:
 
 ```bash
 git clone https://github.com/nikachizhev/prediction_market-.git
 cd prediction_market-
-git checkout defense-v1
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 cp .env.example .env
@@ -159,7 +174,6 @@ Windows (PowerShell):
 ```powershell
 git clone https://github.com/nikachizhev/prediction_market-.git
 cd prediction_market-
-git checkout defense-v1
 py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 Copy-Item .env.example .env
@@ -170,7 +184,7 @@ Copy-Item .env.example .env
 ```bash
 docker compose up -d --wait
 .venv/bin/python manage.py migrate
-.venv/bin/python manage.py seed_miniapp --reset
+.venv/bin/python manage.py seed_miniapp
 .venv/bin/python manage.py make_init_data --first-name Тест
 ```
 
@@ -194,8 +208,6 @@ npm run dev
 | Нажать ДА на любом рынке, выбрать 50, нажать «Прогноз ДА на 50» | Баланс 1000 → 955: 50 ушло в прогноз, 5 — бонус за первый прогноз дня. Рынок появился во вкладке «Мои» → «Позиции» |
 | `curl -s -o /dev/null -w '%{http_code}\n' -H 'Authorization: tma auth_date=1&hash=00' http://127.0.0.1:8000/api/me` | `401`: с неверной подписью Telegram API не отвечает |
 
-Эту инструкцию прошли 18.12.2026 в чистом клоне на Linux (Python 3.12, Node 24, Docker 29): все три результата совпали. Прогон нашёл и исправил ошибку: с включённой премодерацией демо-рынки ждали модератора, и лента была пустой.
-
 Запуск с настоящим Telegram (тестовый бот, HTTPS-туннель, бот, воркеры) — [docs/development.md](docs/development.md).
 
 ## Проверки
@@ -214,23 +226,29 @@ npm ci
 npm test -- --run
 npm run build
 npx playwright install chromium   # один раз: браузер для следующей проверки
-npm run test:ui                   # плотность экранов: элементы, мелкие кнопки, текст против пределов
+npm run test:ui                   # браузерные сценарии Playwright
 ```
 
-Проверка плотности открывает 14 экранов Mini App на экране телефона и сравнивает число элементов, главных кнопок, мелких целей и слов с пределами в `miniapp/e2e/ui-budget.json` ([как устроена](docs/development.md#плотность-интерфейса)).
+Чтобы узнать SHA версии для защиты, выполните `git rev-list -n 1 defence_v2`. Для сравнения стенда с CI сверьте SHA в файле `/opt/prediction_market/app/REVISION` с коммитом запуска. Для видео SHA не подтверждён.
 
-Тесты не ходят в сеть: Telegram и модель подменены, токены из `.env` в тестах обнуляются. [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) запускает тесты, сборку и проверки безопасности. В Summary показано покрытие, в Artifacts доступны отчёты тестов и диагностика Playwright. Исторический срез ниже относится к локальному прогону.
+### Что проверяет CI
 
-Результат на `defense-v1` (18.12.2026, Linux, Python 3.12, Node 24, PostgreSQL 17 в Docker):
+[Workflow GitHub Actions](.github/workflows/ci.yml) содержит девять задач. Сначала стартуют бэкенд с PostgreSQL, сборка и тесты Mini App и пять проверок безопасности. После успешной сборки запускаются Playwright и сценарий рынка в Chromium.
 
-| Набор | Результат |
-| --- | --- |
-| Бэкенд, SQLite | 1435 прошли, 17 пропущены |
-| Бэкенд, PostgreSQL 17 | 1451 прошли, 1 пропущен (проверка только для SQLite) |
-| Mini App, vitest | 397 прошли, 25 файлов |
-| Сборка Mini App | успешно (`tsc --noEmit`, `vite build`) |
+- **Бэкенд** проверяет права, сделки, конкурентные запросы и расчёт выплат.
+- **Mini App** проходит проверку типов, Vitest, сборку и браузерные тесты, включая [плотность интерфейса](docs/development.md#плотность-интерфейса).
+- **Сценарий рынка** проверяет покупку через интерфейс и сверяет выплату с балансом в БД и ответом API.
+- **Безопасность** включает поиск секретов, Bandit, аудит зависимостей Python и Node.js и проверку настроек Django для развёртывания.
 
-Пропущенные на SQLite тесты требуют PostgreSQL (блокировки строк) или ffmpeg (анимация графика).
+Чтобы повторить сценарий рынка, вернитесь в корень проекта после сборки Mini App. Нужны запущенный PostgreSQL и тестовое окружение Python.
+
+```bash
+.venv/bin/python -m pip install -r requirements-mcp.txt playwright==1.66.1
+.venv/bin/python -m playwright install chromium --only-shell
+.venv/bin/python -m pytest --ds=config.postgres_test_settings -v scripts/browser_lifecycle.py
+```
+
+В [GitHub Actions](https://github.com/nikachizhev/prediction_market-/actions/workflows/ci.yml) выберите запуск по SHA. В Summary смотрите покрытие, в Artifacts — отчёты и диагностику. Для проверки самого стенда после выкатки используйте [инструкцию по эксплуатации и откату](docs/operations.md).
 
 ## Ограничения
 
@@ -241,6 +259,38 @@ npm run test:ui                   # плотность экранов: элем�
 - Итог от ИИ работает только для рынков общей ленты с ответом ДА/НЕТ; рынки чатов в поиск не уходят.
 - Удаления аккаунта нет ни в интерфейсе, ни в виде процедуры ([docs/data.md](docs/data.md#хранение-и-бэкапы)). Лицензия на код проекта не указана.
 - Монеты виртуальные: покупки за Telegram Stars нет и не планируется (см. «Монетизацию» в спеке).
+
+## Сайт — дополнительный способ входа
+
+[Открыть сайт](https://2-56-179-137.sslip.io/web/) · [Регистрация](https://2-56-179-137.sslip.io/web/register/) · [Вход через Telegram](https://2-56-179-137.sslip.io/web/telegram/)
+
+**Если вы уже делали прогнозы в Mini App, выберите «Войти через Telegram».** Нажмите «Получить код в Telegram», откройте бота и нажмите «Старт». Скопируйте код из личного сообщения и введите его на сайте. Откроется тот же профиль с балансом и историей прогнозов.
+
+**Если вы впервые в Чутье**, нажмите «Создать аккаунт без почты». Придумайте логин и дважды введите пароль. Логин будет виден другим участникам. После регистрации откроется лента. Для входа по паролю Telegram не нужен.
+
+### Как связать аккаунт сайта с Telegram
+
+1. Войдите на сайт по паролю. Откройте «Профиль» → «Аккаунт · Telegram и выход».
+2. Нажмите «Получить код в Telegram», затем «Старт» в личном чате с ботом.
+3. Введите код на сайте и нажмите «Привязать Telegram». В профиле появится подтверждение.
+
+Код действует пять минут и принимается один раз. Для входа и привязки нужны разные коды. Если Telegram уже связан с другим профилем, выйдите из аккаунта сайта и войдите через Telegram. История и балансы двух профилей автоматически не объединяются.
+
+### Локальная версия сайта
+
+Пройдите [локальную настройку](#локальный-запуск) до `manage.py seed_miniapp` включительно. Для сайта можно пропустить `make_init_data`, создание `miniapp/.env.local` и запуск Vite. Из корня проекта выполните команды ниже. В PowerShell замените `.venv/bin/python` на `.\venv\Scripts\python.exe`.
+
+```bash
+npm --prefix miniapp ci
+npm --prefix miniapp run build
+.venv/bin/python manage.py runserver
+```
+
+Откройте [локальную регистрацию](http://127.0.0.1:8000/web/register/), создайте аккаунт, перейдите из профиля в ленту и обновите страницу. Рынки должны загружаться и на `/web`, и на `/web/` без запроса входа через Telegram.
+
+Для проверки кодов укажите в `.env` имя и токен **тестового** бота (`TELEGRAM_BOT_USERNAME` и `TELEGRAM_BOT_TOKEN`). Перезапустите Django и в отдельном терминале запустите `.venv/bin/python manage.py run_telegram_bot`. Подробности — в [инструкции разработчика](docs/development.md).
+
+Сайт работает при `LEGACY_SITE_ENABLED=0`. Он использует сессию Django и CSRF-защиту. Проверки входа, повторного использования кода и сохранения баланса собраны в [test_web_accounts.py](market/tests/test_web_accounts.py) и [test_website.py](market/tests/test_website.py).
 
 ## Документация
 
@@ -268,11 +318,12 @@ npm run test:ui                   # плотность экранов: элем�
 ```text
 market/              ядро: модели, services.py (деньги), lmsr.py, access.py (доступ),
                      miniapp_auth.py (вход), resolution.py (итоги), бот (telegram*.py, bot_*.py)
-market/api/          JSON API для Mini App
+market/api/          JSON API для Mini App и сайта
 market/management/   команды: бот, воркеры, демо-данные, рассылка
 market/tests/        тесты бэкенда
 miniapp/             Mini App: React + Vite + TypeScript, тесты vitest рядом с кодом;
-                     e2e/ — проверка плотности экранов на Playwright
+                     e2e/ — браузерные сценарии Playwright
+scripts/             проверка жизненного цикла рынка, повтора покупки и демо новостей
 config/              настройки Django; экономика — в config/settings.py
 deploy/              выкатка на сервер, systemd-юниты, Caddy, бэкапы
 docs/                спека, макеты, API, эксплуатация
