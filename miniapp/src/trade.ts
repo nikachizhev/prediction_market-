@@ -109,6 +109,22 @@ export function mergeMarket<T extends MarketCard>(card: T, market: MarketCard): 
   };
 }
 
+/** Update the traded binary market, whether it is a feed card or one of its options. */
+export function updateFeedCard(
+  cards: MarketCard[],
+  id: number,
+  update: <T extends MarketCard>(card: T) => T,
+): MarketCard[] {
+  return cards.map((card) => {
+    if (card.id === id) return update(card);
+    if (!card.submarkets?.some((option) => option.id === id)) return card;
+    return {
+      ...card,
+      submarkets: card.submarkets.map((option) => option.id === id ? update(option) : option),
+    };
+  });
+}
+
 /** Replaces the card with the same id (a no-op when it is not in the list). */
 export function replaceCard<T extends MarketCard>(cards: T[], card: T): T[] {
   return cards.map((c) => (c.id === card.id ? card : c));
