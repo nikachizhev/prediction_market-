@@ -47,9 +47,13 @@ def recommended(queryset, trader, now):
     # Only accessible candidates supply text, including the user's history examples.
     from .access import visible_questions
     history = visible_questions(trader)
-    text = title_scores(list(queryset.values_list("pk", "title")),
-                        list(history.filter(pk__in=positive_ids-negative_ids).values_list("title", flat=True)),
-                        list(history.filter(pk__in=negative_ids).values_list("title", flat=True))) if positive_ids or negative_ids else {}
+    text = {}
+    if positive_ids or negative_ids:
+        text = title_scores(
+            queryset.values_list("pk", "title"),
+            history.filter(pk__in=positive_ids - negative_ids).values_list("pk", "title"),
+            history.filter(pk__in=negative_ids).values_list("pk", "title"),
+        )
     return queryset.annotate(
         feed_title_length=Length(Trim("title")),
         feed_criteria_length=Length(Trim("resolution_criteria")),

@@ -217,9 +217,9 @@ def test_titles_promote_similar_and_demote_hidden_topics(viewer):
 def test_text_similarity_ignores_question_boilerplate():
     from market.text_recommendations import title_scores
     scores = title_scores([(1, "Будет ли снег завтра?"), (2, "Когда выйдет Python?")],
-                          ["Будет ли релиз Python завтра?"], [])
+                          [(3, "Будет ли релиз Python завтра?")], [])
     assert scores[2] > scores[1]
-    assert title_scores([(1, "Будет ли?")], ["Когда будет?"], [])[1] == 0
+    assert title_scores([(1, "Будет ли?")], [(2, "Когда будет?")], [])[1] == 0
 
 
 def test_first_visit_prefers_complete_markets_with_time_to_participate(viewer):
@@ -246,3 +246,20 @@ def test_star_is_a_reversible_personal_signal_without_click_history(viewer):
     viewer.post(f"markets/{source.pk}/star", {"starred": False})
     assert behavioral_scores(trader, timezone.now()) == {}
     assert ids(viewer, sort="recommended")[0] == unrelated.pk
+
+
+def test_open_market_does_not_promote_itself_over_similar_questions(viewer):
+    opened = make_market("Выйдет ли релиз Python осенью?")
+    related = make_market("Выйдет ли новый релиз Python зимой?")
+    other = make_market("Победит ли Спартак в чемпионате?")
+    assert ids(viewer, sort="recommended") == [other.pk, related.pk, opened.pk]
+    assert viewer.post("events", {"name": "market_open", "props": {"market": opened.pk}})[0] == 200
+    assert ids(viewer, sort="recommended") == [related.pk, other.pk, opened.pk]
+
+
+def test_title_match_excludes_only_same_id_even_for_identical_titles():
+    from market.text_recommendations import title_scores
+    title = "Выйдет ли релиз Python осенью?"
+    candidates = [(1, title), (2, title)]
+    assert title_scores(candidates, [(1, title)], []) == {1: 0, 2: 100}
+    assert title_scores(candidates, candidates, []) == {1: 100, 2: 100}
