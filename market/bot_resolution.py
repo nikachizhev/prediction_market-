@@ -8,11 +8,11 @@ from __future__ import annotations
 from decimal import Decimal
 
 from django.conf import settings
-from django.db.models import Q, Sum
+from django.db.models import Exists, OuterRef, Q, Sum
 from django.utils import timezone
 
 from . import services, telegram
-from .models import LedgerEntry, Payout, Position, Question, Trader
+from .models import LedgerEntry, Payout, Position, Question, Trade, Trader
 
 # Telegram "🎉" message effect, allowed in private chats.
 CONFETTI_EFFECT_ID = "5046509860389126442"
@@ -361,36 +361,75 @@ def send_results(question: Question) -> None:
     markup = {"inline_keyboard": [[app_button("Посмотреть расчёт", f"market/{root.pk}?receipt=1")]]}
     _proposer_result(root, markup)
     if subs:
-        summary = ", ".join(f"{s.option_label or s.title}: {'ДА' if s.outcome == 'yes' else 'НЕТ'}" for s in subs)
-        for trader in Trader.objects.filter(positions__question_id__in=family_ids).distinct():
-            paid = Payout.objects.filter(question_id__in=family_ids, trader=trader).aggregate(t=Sum("amount"))["t"] or Decimal(0)
-            payload = {"reply_markup": markup}
-            if root.status == Question.Status.ANNULLED:
-                title, text = "Рынок отменён:", f"«{root.title}». Возврат: +{coins(paid)}."
-                bot_text = f"Рынок «{root.title}» отменён. Возврат: +{paid:.2f}."
-            elif paid > 0:
-                title, text = f"Ты угадал! +{coins(paid)}", f"«{root.title}» завершён ({summary})."
-                bot_text = None
-                payload["message_effect_id"] = CONFETTI_EFFECT_ID
-            else:
-                title, text = "В этот раз мимо:", f"«{root.title}» завершён ({summary})."
-                bot_text = f"Рынок «{root.title}» завершён ({summary}). В этот раз мимо."
-            enqueue(trader, "results", f"market-result:{root.pk}:{trader.pk}", title, text,
-                    question=root, payload=payload, bot_text=bot_text)
-        return
-    label = {"yes": "ДА", "no": "НЕТ"}.get(root.outcome or "", "")
-    for trader in Trader.objects.filter(positions__question=root).distinct():
-        paid = Payout.objects.filter(question=root, trader=trader).aggregate(t=Sum("amount"))["t"] or Decimal(0)
+        parts = []
+        for sub in subs:
+            label = "Отменён" if sub.status == Question.Status.ANNULLED else sub.get_outcome_display()
+            parts.append(f"{sub.option_label or sub.title}: {label}")
+        summary = ", ".join(parts)
+        outcome_text = f"«{root.title}» завершён ({summary})."
+        bot_outcome = f"Рынок {outcome_text}"
+    else:
+        label = {"yes": "ДА", "no": "НЕТ"}.get(root.outcome or "", "")
+        outcome_text = f"«{root.title}» закрылся с итогом {label}."
+        bot_outcome = f"Рынок «{root.title}» завершён: итог {label}."
+
+    positions = Position.objects.filter(question_id__in=family_ids, trader_id=OuterRef("pk"))
+    held = positions.filter(Q(yes_shares__gt=0) | Q(no_shares__gt=0))
+    tiny_win = positions.filter(
+        Q(question__outcome=Question.Outcome.YES, yes_shares__gt=0, yes_shares__lt=services.CENT)
+        | Q(question__outcome=Question.Outcome.NO, no_shares__gt=0, no_shares__lt=services.CENT),
+        question__status=Question.Status.RESOLVED,
+    )
+    traders = Trader.objects.filter(Exists(positions)).annotate(has_shares=Exists(held), has_tiny_win=Exists(tiny_win))
+    zero = Decimal(0)
+    payout_totals = Payout.objects.filter(question_id__in=family_ids).values("trader_id").annotate(
+        paid=Sum("amount", filter=Q(kind=Payout.Kind.PAYOUT), default=zero),
+        refunded=Sum("amount", filter=Q(kind=Payout.Kind.REFUND), default=zero),
+    )
+    payouts = {trader_id: (paid, refunded) for trader_id, paid, refunded
+               in payout_totals.values_list("trader_id", "paid", "refunded")}
+    net_costs = dict(Trade.objects.filter(question_id__in=family_ids).values("trader_id")
+                     .annotate(total=Sum("cost")).values_list("trader_id", "total"))
+
+    for trader in traders:
+        paid, refunded = payouts.get(trader.pk, (zero, zero))
+        # A refunded option no longer offsets profit from selling shares in other options.
+        profit = (refunded - net_costs.get(trader.pk, refunded)).quantize(services.CENT)
         payload = {"reply_markup": markup}
+        text = outcome_text
+        bot_text = None
+        details = []
         if root.status == Question.Status.ANNULLED:
-            title, text = "Рынок отменён:", f"«{root.title}». Возврат: +{coins(paid)}."
-            bot_text = f"Рынок «{root.title}» отменён. Возврат: +{paid:.2f}."
+            title, text = "Рынок отменён:", f"«{root.title}». Возврат: +{coins(refunded)}."
+            bot_text = f"Рынок «{root.title}» отменён. Возврат: +{refunded:.2f}."
+            if paid > 0:
+                details.append(f"Выплата по завершённым вариантам +{coins(paid)}.")
         elif paid > 0:
-            title, text = f"Ты угадал! +{coins(paid)}", f"«{root.title}» закрылся с итогом {label}."
-            bot_text = None
+            title = f"Ты угадал! +{coins(paid)}"
             payload["message_effect_id"] = CONFETTI_EFFECT_ID
+        elif not trader.has_shares:
+            title = "Ты продал все акции до итога."
+            bot_text = f"{bot_outcome} {title}"
+            if profit > 0:
+                details.append(f"Прибыль от продаж +{coins(profit)}.")
+        elif profit > 0:
+            title = "Ты заработал на продаже акций."
+            bot_text = f"{bot_outcome} {title}"
+        elif trader.has_tiny_win:
+            title = "Выплата после округления — 0."
+            bot_text = f"{bot_outcome} {title}"
+        elif refunded > 0:
+            title = "Часть рынка отменена."
+            bot_text = f"{bot_outcome} {title}"
         else:
-            title, text = "В этот раз мимо:", f"«{root.title}» закрылся с итогом {label}."
-            bot_text = f"Рынок «{root.title}» завершён: итог {label}. В этот раз мимо."
+            title = "В этот раз мимо:"
+            bot_text = f"{bot_outcome} В этот раз мимо."
+        if refunded > 0 and root.status != Question.Status.ANNULLED:
+            details.append(f"Возврат по отменённым вариантам +{coins(refunded)}.")
+        if details:
+            detail_text = " ".join(details)
+            text = f"{detail_text} {text}"
+            if bot_text is not None:
+                bot_text = f"{bot_text} {detail_text}"
         enqueue(trader, "results", f"market-result:{root.pk}:{trader.pk}", title, text,
                 question=root, payload=payload, bot_text=bot_text)

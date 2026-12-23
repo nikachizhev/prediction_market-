@@ -152,7 +152,7 @@ def test_high_chance_is_not_shown(anya, boris, vera):
     (D("12"), 0.5, "Угадал: +12 монет"),
     (D("12"), 0.495, "Угадал: +12 монет"),  # 50% when rounded: no chance from 50% on
     (D("21"), 0.3, "Угадал с шансом 30%, +21 монета"),
-    (D("3"), None, "Угадал: +3 монеты"),
+    (D("3"), None, "Заработал: +3 монеты"),
     (D("12.5"), 0.2, "Угадал с шансом 20%, +12,5 монеты"),
     (D("5"), 0.001, "Угадал с шансом 1%, +5 монет"),
 ])
@@ -183,6 +183,45 @@ def test_chance_starts_anew_after_selling_everything(anya, boris, vera):
     again = services.buy(a, q, "yes", D(40))
     services.resolve(q, "yes")
     assert share.win_chance(a, fresh(q)) == pytest.approx(float((again.cost - again.fee) / again.shares))
+
+
+@pytest.mark.parametrize("remainder", [D(0), D("0.000001")])
+def test_sale_profit_is_not_a_winning_prediction_without_a_payout(anya, boris, vera, remainder):
+    a = person(ANYA)
+    q = new_market(person(BORIS))
+    bought = services.buy(a, q, "yes", 50)
+    services.buy(person(VERA), q, "yes", 100)
+    sale = services.sell(a, q, "yes", bought.shares - remainder)
+    if not remainder:
+        # A worker's wall clock can lag behind the one that recorded the buy.
+        Trade.objects.filter(pk=sale.pk).update(created_at=bought.created_at - timedelta(seconds=1))
+    q = services.resolve(q, "yes")
+    assert not q.payouts.filter(trader=a).exists()
+    assert share.brag_text(a, q).startswith("Заработал: +14,54 ")
+
+
+@pytest.mark.parametrize("sell,outcome,settled_before_journal,expected", [
+    (True, "yes", False, D("-1.99")),
+    (False, "yes", False, D("35.49")),
+    (False, "no", False, D("-50.00")),
+    (False, "yes", True, D("35.49")),
+])
+def test_purchases_predating_the_journal_count_in_both_card_and_receipt(
+    anya, boris, sell, outcome, settled_before_journal, expected,
+):
+    a = person(ANYA)
+    q = new_market(person(BORIS))
+    bought = services.buy(a, q, "yes", 50)
+    a.ledger.filter(question=q, kind="buy").delete()
+    if sell:
+        services.sell(a, q, "yes", bought.shares)
+    q = services.resolve(q, outcome)
+    if settled_before_journal:
+        a.ledger.filter(question=q, kind="payout").delete()
+    assert share.net_result(a, q) == expected
+    data = anya.get(f"markets/{q.pk}")[1]
+    assert data["can_brag"] == (expected > 0)
+    assert D(data["settlement_receipt"]["total"]) == expected
 
 
 def test_no_winning_shares_held_means_no_chance(anya, boris):
@@ -277,6 +316,37 @@ def test_brag_prepares_message_with_referral_link(anya, won):
     button = result["reply_markup"]["inline_keyboard"][0][0]
     assert button["url"] == f"https://t.me/predbot/app?startapp=ref_{a.referral_code}-b{won.pk}"
     assert Event.objects.filter(trader=a, name=BRAG_SHARE, props__market=won.pk).exists()
+
+
+@pytest.mark.parametrize("options", [None, ["Первый", "Второй"]])
+def test_brag_from_profitable_sale_has_neutral_headline(anya, boris, vera, options):
+    a, v = person(ANYA), person(VERA)
+    q = new_market(person(BORIS), options=options)
+    subs = list(q.submarkets.order_by("id"))
+    traded = subs[0] if subs else q
+    trade = services.buy(a, traded, "yes", D(40))
+    services.buy(v, traded, "yes", D(150))
+    services.sell(a, traded, "yes", trade.shares)
+    if subs:
+        services.close_betting(q)
+        services._resolve_family(fresh(q), [fresh(sub) for sub in subs], {sub.pk: "no" for sub in subs})
+    else:
+        services.resolve(q, "no")
+
+    assert share.net_result(a, fresh(q)) > 0
+    assert anya.get(f"markets/{q.pk}")[1]["can_brag"] is True
+    with patch("market.telegram.api", return_value={"id": "prep-sale"}) as api:
+        code, data = anya.post(f"markets/{q.pk}/brag")
+    assert code == 200 and data["prepared_message_id"] == "prep-sale"
+    headline, title = data["text"].split("\n")
+    assert headline.startswith("Заработал: +")
+    assert title == q.title
+    message = api.call_args.kwargs["result"]
+    assert message["title"] == headline
+    assert message["input_message_content"]["message_text"] == data["text"]
+
+    fallback_code, fallback = anya.post(f"markets/{q.pk}/brag")
+    assert fallback_code == 503 and fallback["text"] == data["text"]
 
 
 def test_brag_503_keeps_text_for_the_fallback(anya, won):

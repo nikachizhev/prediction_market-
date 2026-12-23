@@ -355,7 +355,7 @@ export interface Notice {
   read: boolean;
   market: { id: number; title: string } | null;
   /** Button: «Указать итог в боте» / «Открыть рынок». */
-  action: 'resolve' | 'market' | null;
+  action: 'resolve' | 'market' | 'receipt' | null;
 }
 
 export interface NoticesResponse {
