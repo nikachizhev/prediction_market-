@@ -1,0 +1,4 @@
+# Optional dependency for the local performance harness.
+locust==2.43.3
+# Locust 2.43.3 uses the redirect attribute spelling from this client version.
+geventhttpclient==2.3.8
