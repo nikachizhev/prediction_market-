@@ -388,14 +388,13 @@ def send_results(question: Question) -> None:
     )
     payouts = {trader_id: (paid, refunded) for trader_id, paid, refunded
                in payout_totals.values_list("trader_id", "paid", "refunded")}
-    # Trade.cost includes fees. Negative total cost means the sales covered all purchases.
-    net_costs = (Trade.objects.filter(question_id__in=family_ids).values("trader_id")
-                 .annotate(total=Sum("cost")).filter(total__lt=0).values_list("trader_id", "total"))
-    sale_profits = {trader_id: -cost for trader_id, cost in net_costs}
+    net_costs = dict(Trade.objects.filter(question_id__in=family_ids).values("trader_id")
+                     .annotate(total=Sum("cost")).values_list("trader_id", "total"))
 
     for trader in traders:
         paid, refunded = payouts.get(trader.pk, (zero, zero))
-        profit = sale_profits.get(trader.pk, zero)
+        # A refunded option no longer offsets profit from selling shares in other options.
+        profit = (refunded - net_costs.get(trader.pk, refunded)).quantize(services.CENT)
         payload = {"reply_markup": markup}
         text = outcome_text
         bot_text = None

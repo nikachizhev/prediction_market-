@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from django.db.models import Count, Q, Sum
 
-from .models import LedgerEntry, Trade, Trader
+from .models import LedgerEntry, Payout, Trade, Trader
 from .services import CENT
 
 Kind = LedgerEntry.Kind
@@ -39,13 +39,15 @@ def statement(trader: Trader, ids: list[int], kinds=TRADING_KINDS) -> Statement:
 
     # A purchase can predate the balance journal (migration 0015). In a mixed history
     # use the complete trade amounts, never the later proceeds alone as profit.
-    if any(kind in amounts for kind in (Kind.SELL, Kind.PAYOUT, Kind.REFUND)):
-        trades = Trade.objects.filter(**personal).aggregate(
-            count=Count("pk"), buys=Sum("cost", filter=Q(shares__gt=0)), sales=Sum("cost", filter=Q(shares__lt=0)),
-        )
-        recorded_count = sum(count for (_, kind), (count, _) in recorded.items() if kind in (Kind.BUY, Kind.SELL))
-        if trades["count"] > recorded_count:
-            for kind, cost in ((Kind.BUY, trades["buys"]), (Kind.SELL, trades["sales"])):
-                if cost is not None:
-                    amounts[kind] = -cost.quantize(CENT)
+    trades = Trade.objects.filter(**personal).aggregate(
+        count=Count("pk"), buys=Sum("cost", filter=Q(shares__gt=0)), sales=Sum("cost", filter=Q(shares__lt=0)),
+    )
+    recorded_count = sum(count for (_, kind), (count, _) in recorded.items() if kind in (Kind.BUY, Kind.SELL))
+    if trades["count"] > recorded_count:
+        for kind, cost in ((Kind.BUY, trades["buys"]), (Kind.SELL, trades["sales"])):
+            if cost is not None:
+                amounts[kind] = -cost.quantize(CENT)
+        # A market may also have settled before ledger entries were introduced.
+        for row in Payout.objects.filter(**personal).values("kind").annotate(total=Sum("amount")):
+            amounts[row["kind"]] = row["total"].quantize(CENT)
     return Statement(dict(amounts), recorded)

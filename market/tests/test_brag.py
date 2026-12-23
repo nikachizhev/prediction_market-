@@ -200,16 +200,24 @@ def test_sale_profit_is_not_a_winning_prediction_without_a_payout(anya, boris, v
     assert share.brag_text(a, q).startswith("Заработал: +14,54 ")
 
 
-@pytest.mark.parametrize("sell", [True, False])
-def test_purchases_predating_the_journal_count_in_both_card_and_receipt(anya, boris, sell):
+@pytest.mark.parametrize("sell,outcome,settled_before_journal,expected", [
+    (True, "yes", False, D("-1.99")),
+    (False, "yes", False, D("35.49")),
+    (False, "no", False, D("-50.00")),
+    (False, "yes", True, D("35.49")),
+])
+def test_purchases_predating_the_journal_count_in_both_card_and_receipt(
+    anya, boris, sell, outcome, settled_before_journal, expected,
+):
     a = person(ANYA)
     q = new_market(person(BORIS))
     bought = services.buy(a, q, "yes", 50)
     a.ledger.filter(question=q, kind="buy").delete()
     if sell:
         services.sell(a, q, "yes", bought.shares)
-    q = services.resolve(q, "yes")
-    expected = D("-1.99") if sell else D("35.49")
+    q = services.resolve(q, outcome)
+    if settled_before_journal:
+        a.ledger.filter(question=q, kind="payout").delete()
     assert share.net_result(a, q) == expected
     data = anya.get(f"markets/{q.pk}")[1]
     assert data["can_brag"] == (expected > 0)

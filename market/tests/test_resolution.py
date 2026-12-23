@@ -233,7 +233,8 @@ def test_result_does_not_call_a_profitable_sale_a_loss_with_a_tiny_remainder(peo
     assert "message_effect_id" not in msg.payload
 
 
-def test_result_distinguishes_a_cancelled_option_refund_from_a_payout(people):
+@pytest.mark.parametrize("sold", [False, True])
+def test_result_distinguishes_a_cancelled_option_refund_from_a_payout(people, sold):
     creator, anya, boris = people
     loser = make("Вера", chat=4)
     now = timezone.now()
@@ -243,7 +244,12 @@ def test_result_distinguishes_a_cancelled_option_refund_from_a_payout(people):
     cancelled, settled = root.submarkets.order_by("id")
     for trader in (anya, boris):
         services.buy(trader, cancelled, "yes", 20)
+    if sold:
+        bought = services.buy(anya, settled, "yes", 25)
     services.buy(boris, settled, "yes", 50)
+    if sold:
+        sale = services.sell(anya, settled, "yes", bought.shares)
+        assert 0 < -sale.cost - bought.cost < 20
     services.buy(loser, settled, "no", 30)
     services.annul(cancelled)
     Question.objects.filter(pk=root.pk).update(deadline=now - timedelta(minutes=1))
@@ -270,13 +276,21 @@ def test_result_distinguishes_a_cancelled_option_refund_from_a_payout(people):
     assert "угадал" not in messages[anya.pk].text and "мимо" not in messages[anya.pk].text
     assert "угадал" not in notices[anya.pk].title and "мимо" not in notices[anya.pk].title
     assert "message_effect_id" not in messages[anya.pk].payload
+    if sold:
+        assert "заработал на продаже" in notices[anya.pk].title
+    else:
+        assert "заработал" not in notices[anya.pk].title
     payout = Payout.objects.get(trader=boris, question=settled, kind=Payout.Kind.PAYOUT).amount
     assert messages[boris.pk].text.splitlines()[0] == notices[boris.pk].title == f"Ты угадал! +{coins(payout)}"
     assert messages[boris.pk].payload["message_effect_id"] == bot_resolution.CONFETTI_EFFECT_ID
     assert "мимо" in messages[loser.pk].text and "мимо" in notices[loser.pk].title
 
 
-def test_result_shows_net_profit_from_a_full_exit_in_bot_and_inbox(people):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_result_shows_net_profit_from_a_full_exit_in_bot_and_inbox(people, legacy):
+    from market import share
+    from market.api.serializers import detail
+
     creator, anya, boris = people
     now = timezone.now()
     q = services.create_market(creator, title="Будет снег?", criteria="Росгидромет", category="fun",
@@ -288,6 +302,8 @@ def test_result_shows_net_profit_from_a_full_exit_in_bot_and_inbox(people):
     second_sale = services.sell(anya, q, "yes", second.shares)
     profit = -first_sale.cost - second_sale.cost - first.cost - second.cost
     assert profit > 0 and first_sale.fee > 0 and first.fee > 0
+    if legacy:
+        anya.ledger.filter(question=q, kind__in=("buy", "sell")).delete()
     q = services.resolve(q, "yes")
 
     bot_resolution.send_results(q)
@@ -298,6 +314,9 @@ def test_result_shows_net_profit_from_a_full_exit_in_bot_and_inbox(people):
     assert notice.title in msg.text
     profit_line = f"Прибыль от продаж +{coins(profit)}."
     assert profit_line in msg.text and profit_line in notice.text
+    data = detail(q, anya)
+    assert data["can_brag"] and D(data["settlement_receipt"]["total"]) == profit
+    assert share.brag_text(anya, q).startswith(f"Заработал: +{coins(profit)} ")
     assert "мимо" not in msg.text and "угадал" not in msg.text
     assert "message_effect_id" not in msg.payload
 
