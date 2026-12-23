@@ -1,3 +1,4 @@
+import { isWebsitePath } from './website';
 import { Friends } from "./screens/Social";
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createBrowserRouter, Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -31,7 +32,7 @@ import {
 } from './screens/screens';
 
 const TAB_PATHS = new Set(['/', '/mine', '/create', '/rating', '/profile']);
-const website = window.location.pathname.startsWith('/web/');
+const website = isWebsitePath(window.location.pathname);
 
 function WebsiteHeader() {
   return (
