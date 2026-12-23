@@ -68,7 +68,8 @@ export function noticeAction(n: Pick<Notice, 'kind' | 'action' | 'market'>): Not
   if (!n.market) return null;
   const path = `/market/${n.market.id}`;
   if (n.action === 'resolve') return { label: 'Указать итог в боте', strong: true, path };
-  if (n.action === 'receipt' || (n.action === 'market' && n.kind === 'results')) {
+  const personalResult = n.kind === 'results' || n.kind === 'resolve';
+  if (n.action === 'receipt' || (n.action === 'market' && personalResult)) {
     return { label: 'Посмотреть расчёт', strong: false, path: `${path}?receipt=1` };
   }
   return n.action === 'market' ? { label: 'Открыть рынок', strong: false, path } : null;

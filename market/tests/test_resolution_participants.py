@@ -589,7 +589,8 @@ def test_worker_settles_a_participants_outcome_and_tells_them(people, proposed):
     message = BotMessage.objects.get(key=f"proposer-result:{proposed.pk}")
     assert message.kind == "resolve" and message.trader_id == anya.pk  # a resolution step: never muted
     inbox = Notification.objects.get(key=message.key, recipient=anya)
-    assert notice(inbox)["action"] == "receipt"
+    # Older Mini Apps only recognize market and resolve. The latter prompts for a new outcome.
+    assert notice(inbox)["kind"] == "resolve" and notice(inbox)["action"] == "market"
     assert "Твой итог встал" in message.text and "Залог +20" in message.text and "доля комиссии" in message.text
 
 

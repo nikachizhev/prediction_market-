@@ -104,8 +104,8 @@ describe('icons and actions', () => {
     });
   });
 
-  it('opens the receipt when the proposer gets the final decision', () => {
-    expect(noticeAction(notice(1, { kind: 'resolve', action: 'receipt' }))).toEqual({
+  it.each(['market', 'receipt'] as const)('opens the final decision with action %s', (action) => {
+    expect(noticeAction(notice(1, { kind: 'resolve', action }))).toEqual({
       label: 'Посмотреть расчёт', strong: false, path: '/market/5?receipt=1',
     });
   });

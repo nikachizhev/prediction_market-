@@ -11,6 +11,7 @@ from django.utils import timezone
 
 from .. import assist, notify_levels, services
 from ..bot_notifications import group_of, notify_settings, quiet_mode
+from ..hold_comparison import compare_hold
 from ..honor import frame as honor_frame
 from ..models import CATEGORIES, LedgerEntry, MarketSubscription, Position, Question, Trade, Trader
 from ..notifications import visible_notifications
@@ -121,7 +122,8 @@ def notice(item) -> dict:
     """One row of the «Уведомления» screen."""
     action = "resolve" if item.kind == "resolve" else ("market" if item.question_id else None)
     if item.kind == "resolve" and item.question_id and item.key == f"proposer-result:{item.question_id}":
-        action = "receipt"
+        # A final decision is read-only. Older clients also know how to open a market.
+        action = "market"
     return {
         "id": item.pk, "kind": item.kind, "group": group_of(item.kind),
         "title": item.title, "text": item.text, "at": iso(item.created_at), "read": item.read_at is not None,
@@ -309,21 +311,25 @@ def resolution(question: Question, trader: Trader) -> dict | None:
     return public_state(question, trader)
 
 
-def _submarket_detail(sub: Question, trader: Trader, *, now: datetime) -> dict:
+def _recent_trades(question: Question) -> list[dict]:
+    """Anonymous history. A sale can have zero proceeds after rounding."""
+    trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
+    return [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
+             "prob_after": round(t.prob_after, 4), "at": iso(t.created_at), "sell": t.shares < 0}
+            for t in trades]
+
+
+def _submarket_detail(sub: Question, trader: Trader, *, now: datetime, pos: Position | None) -> dict:
     from .. import services
     my_side = my_sides(trader, [sub.pk]).get(sub.pk)
     data = _submarket_card(sub, now=now, my_side=my_side)
-    pos = Position.objects.filter(trader=trader, question=sub).first()
     block = trade_block(sub, trader)
-    trades = Trade.objects.filter(question=sub).order_by("-created_at", "-id")[:20]
     data.update({
         "can_trade": block is None, "trade_block": block,
         "max_amount": money(services.max_buy_amount(trader, sub)),
         "my_position": position(pos, sub),
         "b": sub.b,
-        "trades": [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
-                    "prob_after": round(t.prob_after, 4),
-                    "at": iso(t.created_at), "sell": t.cost < 0} for t in trades],
+        "trades": _recent_trades(sub),
         "resolution": resolution(sub, trader),
         "top_moves": top_moves(sub),
     })
@@ -346,10 +352,9 @@ RECEIPT_LINES = (
 )
 
 
-def _market_statement(question: Question, trader: Trader, submarkets: list[Question]) -> Statement:
+def _market_statement(question: Question, trader: Trader, ids: list[int]) -> Statement:
     if question.status not in (Question.Status.RESOLVED, Question.Status.ANNULLED):
         return Statement({}, {})
-    ids = [question.pk, *(sub.pk for sub in submarkets if sub.group_id == question.group_id)]
     return statement(trader, ids, [kind for kind, _ in RECEIPT_LINES])
 
 
@@ -374,35 +379,38 @@ def detail(question: Question, trader: Trader) -> dict:
     now = timezone.now()
     data = card(question, starred=starred_ids(trader), now=now,
                 my_side=my_sides(trader, [question.pk]).get(question.pk), trader=trader)
-    pos = Position.objects.filter(trader=trader, question=question).first()
     block = trade_block(question, trader)
     is_creator = question.creator_id == trader.pk
-    trades = Trade.objects.filter(question=question).order_by("-created_at", "-id")[:20]
     submarkets = list(question.submarkets.all().order_by("id"))
-    report = _market_statement(question, trader, submarkets)
+    ids = [question.pk, *(sub.pk for sub in submarkets if sub.group_id == question.group_id)]
+    report = _market_statement(question, trader, ids)
+    positions = {p.question_id: p for p in Position.objects.filter(trader=trader, question_id__in=ids)}
+    receipt = settlement_receipt(question, report)
+    if receipt and (comparison := compare_hold(question, submarkets, trader, report, positions)):
+        receipt["hold_comparison"] = {
+            "actual": money(comparison.actual), "if_held": money(comparison.if_held),
+            "difference": money(comparison.if_held - comparison.actual), "sales_count": comparison.sales_count,
+        }
     data.update({
         "criteria": question.resolution_criteria, "resolves_at": iso(question.resolves_at),
         "author": author(question.creator, trader),
         "is_creator": is_creator,
         "can_trade": block is None, "trade_block": block,
         "max_amount": money(services.max_buy_amount(trader, question)),
-        "my_position": position(pos, question),
-        # Anonymous: no trader, only side, size and the price it moved to.
+        "my_position": position(positions.get(question.pk), question),
         "b": question.b,
-        "trades": [{"side": t.side, "amount": money(abs(t.cost)), "prob_before": round(t.prob_before, 4),
-                    "prob_after": round(t.prob_after, 4),
-                    "at": iso(t.created_at), "sell": t.cost < 0} for t in trades],
+        "trades": _recent_trades(question),
         "resolution": resolution(question, trader),
         "top_moves": top_moves(question),
         "notify_level": notify_levels.level(trader, question),
         # Only about me: whether my own win can be shared (spec E12.5); nobody else's side shows here.
         "can_brag": can_brag(trader, question, result=report.trading_result),
-        "settlement_receipt": settlement_receipt(question, report),
+        "settlement_receipt": receipt,
     })
     if is_creator and question.ai_check:
         data["ai_check"], data["ai_source"] = True, question.ai_source
     if submarkets:
-        data["submarkets"] = [_submarket_detail(s, trader, now=now) for s in submarkets]
+        data["submarkets"] = [_submarket_detail(s, trader, now=now, pos=positions.get(s.pk)) for s in submarkets]
     return data
 
 

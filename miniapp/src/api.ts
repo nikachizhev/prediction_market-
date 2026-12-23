@@ -224,6 +224,12 @@ export type SubmarketDetail = SubmarketCard;
 export interface SettlementReceipt {
   lines: { kind: string; label: string; amount: Money }[];
   total: Money;
+  hold_comparison?: {
+    actual: Money;
+    if_held: Money;
+    difference: Money;
+    sales_count: number;
+  } | null;
 }
 
 export interface MarketDetail extends MarketCard {
@@ -354,7 +360,7 @@ export interface Notice {
   at: string;
   read: boolean;
   market: { id: number; title: string } | null;
-  /** Button: «Указать итог в боте» / «Открыть рынок». */
+  /** Also accept explicit receipt actions from the previous API during a rolling update. */
   action: 'resolve' | 'market' | 'receipt' | null;
 }
 
