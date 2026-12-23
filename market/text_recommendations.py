@@ -15,10 +15,11 @@ def features(title):
 
 
 def title_scores(candidates, positive, negative):
+    """All inputs are (market ID, title) pairs. A market cannot recommend itself."""
     documents = {pk: features(title) for pk, title in candidates}
-    pos = [features(title) for title in positive]
-    neg = [features(title) for title in negative]
-    corpus = list(documents.values()) + pos + neg
+    pos = {pk: features(title) for pk, title in positive}
+    neg = {pk: features(title) for pk, title in negative}
+    corpus = (documents | pos | neg).values()
     frequency = Counter(token for doc in corpus for token in doc)
     weights = {token: 1 + math.log((1+len(corpus))/(1+count)) for token, count in frequency.items()}
 
@@ -26,6 +27,8 @@ def title_scores(candidates, positive, negative):
         norm = math.sqrt(sum(weights[t]**2 for t in left) * sum(weights[t]**2 for t in right))
         return sum(weights[t]**2 for t in left & right)/norm if norm else 0
 
-    return {pk: round(100*(max((similarity(doc, p) for p in pos), default=0)
-                          - max((similarity(doc, n) for n in neg), default=0)))
+    def best_match(pk, doc, examples):
+        return max((similarity(doc, other) for key, other in examples.items() if key != pk), default=0)
+
+    return {pk: round(100 * (best_match(pk, doc, pos) - best_match(pk, doc, neg)))
             for pk, doc in documents.items()}
