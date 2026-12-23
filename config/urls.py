@@ -4,6 +4,7 @@ from market import web_accounts
 from django.conf import settings
 from django.shortcuts import redirect
 from django.urls import include, path, re_path
+from django.views.generic import RedirectView
 from django.views.static import serve
 
 from market.miniapp_views import miniapp, website
@@ -28,7 +29,7 @@ def build_urlpatterns(legacy: bool) -> list:
         path("admin/", admin.site.urls),
         path("api/", include("market.api.urls")),
         re_path(r"^app/(?P<path>.*)$", miniapp, name="miniapp"),
-        path("web", lambda request: redirect("/web/")),
+        path("web", RedirectView.as_view(url="/web/", query_string=True)),
         path("web/register/", web_accounts.register, name="web_register"),
         path("web/logout/", LogoutView.as_view(next_page="/web/login/"), name="web_logout"),
         path("web/account/", web_accounts.account, name="web_account"),
