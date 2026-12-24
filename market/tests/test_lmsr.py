@@ -56,3 +56,17 @@ def test_no_overflow_for_large_q():
     assert lmsr.price_yes(-1e6, 0, 200) == 0.0
     assert math.isfinite(lmsr.cost(1e6, -1e6, 200))
     assert lmsr.cost(1e6, 0, 200) == pytest.approx(1e6)
+
+
+@pytest.mark.parametrize("b", [5, 14, 57, 144])
+@pytest.mark.parametrize("gap", [30, 35.64, 37, 50, 400, 1500])  # in units of b: how far the crowd pushed ДА
+def test_a_tiny_price_keeps_its_digits(b, gap):
+    """`1 - price_yes` is 0 from a gap of about 37 and wrong by up to a third a little before that."""
+    if gap < 700:
+        assert lmsr.price_no(gap * b, 0, b) == pytest.approx(math.exp(-gap), rel=1e-9)
+    for amount in (1, 10, 196):
+        shares = lmsr.shares_for_amount("no", amount, gap * b, 0, b)
+        # From C(q): exp(amount/b) = p_yes + p_no * exp(shares/b), and p_no = exp(-gap) here.
+        assert shares == pytest.approx(b * (gap + math.log(math.expm1(amount / b))), rel=1e-9)
+        assert lmsr.trade_cost("no", shares, gap * b, 0, b) == pytest.approx(amount, abs=1e-8)
+        assert lmsr.trade_cost("no", -shares, gap * b, shares, b) == pytest.approx(-amount, abs=1e-8)

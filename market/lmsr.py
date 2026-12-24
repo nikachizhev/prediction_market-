@@ -21,28 +21,36 @@ def price_yes(q_yes: float, q_no: float, b: float) -> float:
 
 
 def price_no(q_yes: float, q_no: float, b: float) -> float:
-    return 1.0 - price_yes(q_yes, q_no, b)
+    """Computed on its own: `1 - price_yes` loses every digit of a tiny price and turns it into zero."""
+    return price_yes(q_no, q_yes, b)
+
+
+def _log_add(x: float, y: float) -> float:
+    """ln(exp(x) + exp(y)) without overflow."""
+    return max(x, y) + math.log1p(math.exp(-abs(x - y)))
+
+
+def _log_prices(side: str, q_yes: float, q_no: float, b: float) -> tuple[float, float]:
+    """(ln price of `side`, ln price of the other side): exact however close to 0 or 1 the prices are."""
+    if side not in ("yes", "no"):
+        raise ValueError(f"unknown side: {side!r}")
+    d = (q_no - q_yes) / b if side == "yes" else (q_yes - q_no) / b
+    return -_log_add(0.0, d), -_log_add(0.0, -d)
 
 
 def trade_cost(side: str, delta: float, q_yes: float, q_no: float, b: float) -> float:
-    """Cost of buying `delta` shares of `side` (negative delta = sell, result negative)."""
-    if side == "yes":
-        return cost(q_yes + delta, q_no, b) - cost(q_yes, q_no, b)
-    if side == "no":
-        return cost(q_yes, q_no + delta, b) - cost(q_yes, q_no, b)
-    raise ValueError(f"unknown side: {side!r}")
+    """Cost of buying `delta` shares of `side` (negative delta = sell, result negative).
+
+    C(q + delta) - C(q) = b * ln(p_other + p * exp(delta/b)), without subtracting two large costs.
+    """
+    log_p, log_other = _log_prices(side, q_yes, q_no, b)
+    return b * _log_add(log_other, log_p + delta / b)
 
 
 def shares_for_amount(side: str, amount: float, q_yes: float, q_no: float, b: float) -> float:
     """Shares of `side` bought for `amount` coins: b * (ln(expm1(m/b) + p) - ln(p))."""
-    p = price_yes(q_yes, q_no, b)
-    if side == "no":
-        p = 1.0 - p
-    elif side != "yes":
-        raise ValueError(f"unknown side: {side!r}")
-    if p <= 0.0:
-        raise ValueError("price is zero")
-    return b * (math.log(math.expm1(amount / b) + p) - math.log(p))
+    log_p, _ = _log_prices(side, q_yes, q_no, b)
+    return b * (math.log(math.expm1(amount / b) + math.exp(log_p)) - log_p)
 
 
 def initial_q(p0: float, b: float) -> tuple[float, float]:
