@@ -14,8 +14,14 @@ Mini App и бот, в которых друзья, учебные группы 
 
 ## Критерии защиты
 
-- **[Презентация для защиты defence_v3](docs/defense/chutye-presentation.pdf)** — PDF: 9 основных слайдов и 8 запасных для вопросов.
+- **[Презентация для защиты defence_v3](docs/defense/chutye-presentation.pdf)** — PDF: слайды 1–9 основные, 10–17 запасные для вопросов.
 - **[Демо (для защиты)](docs/defense/chutye-demo.mp4)** — видео на минуту без звука: рынок из спора в чате, ставка, итог через бота и выплата. Выплата снята на локальном стенде, 24 часа окна спора промотаны.
+- **Исследования, на которые ссылается защита:**
+  - Рынок прогнозов точнее простого среднего по опросу, но командные опросы с весами обгоняют биржу заявок: [Atanasov и др., Management Science, 2017](https://doi.org/10.1287/mnsc.2015.2374).
+  - Рынок на LMSR, как у нас, точнее биржи заявок, особенно когда участников мало, и наравне с командными опросами: [Atanasov и др., Crowd Prediction Systems, препринт 2024](https://faculty.wharton.upenn.edu/wp-content/uploads/2016/11/Crowd-Prediction-Systems.pdf).
+  - Рынки на виртуальные деньги прогнозируют не хуже, чем на настоящие: [Servan-Schreiber и др., Electronic Markets, 2004](https://stafforini.com/works/servan-schreiber-2004-prediction-markets-does/).
+  - Рынки прогнозов внутри Google и Ford: [Cowgill, Zitzewitz, 2013](https://business.columbia.edu/sites/default/files-efs/pubfiles/25925/CowgillCorporatePredictionMarkets.pdf).
+  - Рынок прогнозов разведки США и почему его мало использовали: [Samotin, Friedman, Horowitz](https://cpb-us-e1.wpmucdn.com/sites.dartmouth.edu/dist/0/433/files/2022/10/Samotinl-Friedman-Horowitz-Crowdsourcing-INS.pdf).
 
 | Критерий | Что показываем | Где посмотреть | Как повторить |
 | --- | --- | --- | --- |
